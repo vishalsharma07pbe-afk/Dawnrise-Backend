@@ -7,8 +7,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class StaffLeavePostgresTest {
     private JdbcTemplate jdbc;
@@ -45,5 +56,20 @@ class StaffLeavePostgresTest {
         jdbc.update("INSERT INTO staff_leave_coverage_outbox(organization_id,leave_request_id,operation,source_event_id,actor_user_id,payload,lease_owner,lease_until) VALUES(1,30,'UPSERT','leave:30:1',5,'{}','11111111-1111-1111-1111-111111111111',CURRENT_TIMESTAMP-INTERVAL '1 minute')");
         assertThrows(Exception.class,()->jdbc.update("INSERT INTO staff_leave_coverage_outbox(organization_id,leave_request_id,operation,source_event_id,actor_user_id,payload) VALUES(1,30,'UPSERT','leave:30:1',5,'{}')"));
         assertEquals(1,jdbc.update("UPDATE staff_leave_coverage_outbox SET lease_owner=NULL,lease_until=NULL WHERE status='PENDING' AND lease_until<CURRENT_TIMESTAMP"));
+    }
+
+    @Test void submittingBuildsOneNumberedStepForEveryApprover(){
+        jdbc.update("INSERT INTO staff_leave_approver_mappings(organization_id,staff_category,stage,approver_user_id) VALUES(1,'TEACHING','ACADEMIC_HEAD',21),(1,'TEACHING','PRINCIPAL',22)");
+        var identities=mock(IdentityStaffClient.class);var workingDays=mock(AcademicWorkingDayClient.class);
+        when(identities.staff(1,9)).thenReturn(new IdentityStaffClient.Staff(9,"ACTIVE","Asha Rao",Set.of("TEACHER")));
+        when(workingDays.days(anyLong(),any(),any())).thenReturn(new AcademicWorkingDayClient.Days(List.of(LocalDate.now()),List.of()));
+        var service=new StaffLeaveService(new NamedParameterJdbcTemplate(jdbc),identities,workingDays,new ObjectMapper(),new LeaveUnitCalculator());
+        var draft=service.createDraft(1,9,new LeaveDtos.RequestInput(10L,LeaveDtos.RequestKind.FULL_DAY,LocalDate.now(),LocalDate.now(),null,null,null,"Family function",null,null,null));
+
+        var submitted=service.submit(1,9,draft.id(),draft.version());
+
+        assertEquals("PENDING",submitted.status());
+        assertEquals(List.of("1 ACADEMIC_HEAD PENDING","2 PRINCIPAL WAITING"),submitted.approvals().stream()
+                .map(step->step.stepNumber()+" "+step.approverRole()+" "+step.status()).toList());
     }
 }
