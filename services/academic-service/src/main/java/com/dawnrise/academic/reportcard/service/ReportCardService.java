@@ -107,6 +107,9 @@ public class ReportCardService {
     @Transactional
     public ReportCardResponse approve(long o, long actor, long id, long version) {
         var c = locked(o, id);
+        if (Objects.equals(c.getCreatedByUserId(), actor)) {
+            throw new ResultConflictException("Someone else must approve a report card you prepared");
+        }
         c.approve(version, actor);
         return response(o, c);
     }

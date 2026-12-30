@@ -79,6 +79,7 @@ public class TimetableWorkflowService {
     @Transactional
     public WorkflowResponse approve(long org,long actor,long draftId,long expectedVersion){
         Head h=lock(org,draftId);requireVersion(h,expectedVersion);requireStatus(h,WorkflowStatus.IN_REVIEW);
+        requireDifferentApprover(org,actor,draftId);
         requireComplete(org,draftId);return transition(org,actor,h,WorkflowStatus.APPROVED,null);
     }
 
@@ -182,6 +183,15 @@ public class TimetableWorkflowService {
     private void requireComplete(long org,long draft){ValidationReport report=drafts.validate(org,draft);
         if(!report.editValid()||!report.complete())throw conflict("Timetable is not complete and conflict-free: "+
                 report.issues().stream().findFirst().map(i->i.code()+" - "+i.message()).orElse("validation failed"));}
+    private void requireDifferentApprover(long org,long actor,long draftId){
+        long submitter=jdbc.sql("""
+                SELECT actor_user_id FROM timetable_workflow_events
+                WHERE organization_id=:org AND draft_id=:draft AND to_status='IN_REVIEW'
+                ORDER BY id DESC LIMIT 1
+                """).param("org",org).param("draft",draftId).query(Long.class).optional().orElse(0L);
+        if(submitter==actor)throw conflict("Someone else must approve a timetable you submitted");
+    }
+
     private WorkflowResponse transition(long org,long actor,Head h,WorkflowStatus to,String reason){
         int changed=jdbc.sql("UPDATE timetable_drafts SET workflow_status=:to,version=version+1,updated_by_user_id=:actor,updated_at=CURRENT_TIMESTAMP WHERE id=:id AND organization_id=:org AND version=:version")
                 .param("to",to.name()).param("actor",actor).param("id",h.id()).param("org",org).param("version",h.version()).update();
