@@ -4,6 +4,9 @@ import com.dawnrise.academic.deletedrecord.DeletedRecordDtos.Decision;
 import com.dawnrise.academic.deletedrecord.DeletedRecordDtos.DecisionInput;
 import com.dawnrise.academic.deletedrecord.DeletedRecordDtos.DeletedRecordView;
 import com.dawnrise.academic.deletedrecord.DeletedRecordDtos.DeletionRequestInput;
+import com.dawnrise.academic.teacherassignment.integration.identity.BatchTeachingEligibilityResponse;
+import com.dawnrise.academic.teacherassignment.integration.identity.IdentityTeacherEligibilityClient;
+import com.dawnrise.academic.teacherassignment.integration.identity.TeachingEligibilityResponse;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +19,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,7 +48,17 @@ class DeletedRecordServicePostgresTest {
         Flyway.configure().dataSource(source).locations("filesystem:src/main/resources/db/migration").load().migrate();
         db = JdbcClient.create(source);
         transaction = new TransactionTemplate(new DataSourceTransactionManager(source));
-        service = new DeletedRecordService(db);
+        service = new DeletedRecordService(db, new IdentityTeacherEligibilityClient() {
+            @Override
+            public TeachingEligibilityResponse check(long organizationId, long userId) {
+                return new TeachingEligibilityResponse(userId, organizationId, "Person " + userId, true, null);
+            }
+
+            @Override
+            public BatchTeachingEligibilityResponse checkBatch(long organizationId, List<Long> userIds) {
+                return new BatchTeachingEligibilityResponse(userIds.stream().map(id -> check(organizationId, id)).toList());
+            }
+        });
         db.sql("""
                 INSERT INTO academic_years(id,organization_id,name,start_date,end_date,status)
                   VALUES(1,7,'2026-27','2026-04-01','2027-03-31','ACTIVE');
@@ -73,8 +87,8 @@ class DeletedRecordServicePostgresTest {
         DeletedRecordView kept = service.list(ORG, 1, true).getFirst();
         assertEquals("Class teacher", kept.title());
         assertEquals("Grade 4 A · 2026-27", kept.detail());
-        assertEquals(42L, kept.personUserId());
-        assertEquals(99L, kept.deletedByUserId());
+        assertEquals("Person 42", kept.personName());
+        assertEquals("Person 99", kept.deletedByName());
 
         run(() -> service.restore(ORG, 1, kept.id()));
         assertEquals(42, db.sql("SELECT teacher_user_id FROM teacher_assignments WHERE id=4").query(Integer.class).single());

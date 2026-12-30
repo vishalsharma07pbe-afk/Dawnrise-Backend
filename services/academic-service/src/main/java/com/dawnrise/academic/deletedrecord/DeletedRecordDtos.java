@@ -19,15 +19,16 @@ public final class DeletedRecordDtos {
     public record DecisionInput(@NotNull Decision decision, @Size(max = 500) String comment) {
     }
 
-    public record DecisionView(long approverUserId, Decision decision, String comment, OffsetDateTime decidedAt) {
+    public record DecisionView(long approverUserId, String approverName, Decision decision, String comment, OffsetDateTime decidedAt) {
     }
 
-    public record DeletionRequestView(long id, String reason, long requestedByUserId, OffsetDateTime createdAt,
+    public record DeletionRequestView(long id, String reason, long requestedByUserId, String requestedByName,
+                                      OffsetDateTime createdAt,
                                       int approvalsRequired, List<DecisionView> decisions,
                                       boolean canDecide, boolean canCancel) {
     }
 
-    public record DeletedRecordView(long id, String type, String title, String detail, Long personUserId,
-                                    Long deletedByUserId, OffsetDateTime deletedAt, DeletionRequestView request) {
+    public record DeletedRecordView(long id, String type, String title, String detail, String personName,
+                                    String deletedByName, OffsetDateTime deletedAt, DeletionRequestView request) {
     }
 }
