@@ -72,6 +72,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
+import com.dawnrise.academic.security.RecentAuthenticationGuard;
 import com.dawnrise.academic.teacherassignment.integration.identity.IdentityTeacherEligibilityException;
 import com.dawnrise.academic.timetable.exception.InvalidTimetableConfigurationException;
 import com.dawnrise.academic.timetable.exception.TimetableConfigurationConflictException;
@@ -315,6 +316,15 @@ public class GlobalExceptionHandler {
                 request,
                 null
         );
+    }
+
+    @ExceptionHandler(RecentAuthenticationGuard.RecentAuthenticationRequiredException.class)
+    public ResponseEntity<ApiErrorResponse> handleRecentAuthentication(
+            RuntimeException exception,
+            HttpServletRequest request
+    ) {
+        return response(HttpStatus.FORBIDDEN, exception.getMessage(), request,
+                Map.of("code", "RECENT_AUTHENTICATION_REQUIRED"));
     }
 
     @ExceptionHandler(ResponseStatusException.class)

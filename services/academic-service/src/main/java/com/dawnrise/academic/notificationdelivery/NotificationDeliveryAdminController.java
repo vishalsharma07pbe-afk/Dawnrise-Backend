@@ -21,7 +21,7 @@ import java.util.List;
 @Validated
 @RequestMapping("/api/v1/notification-delivery/dead-letters")
 @PreAuthorize("@academicTenantSecurity.hasOrganization(authentication) and "
-        + "hasAnyAuthority('DAILY_COVERAGE_AUDIT_VIEW','STUDENT_ATTENDANCE_VIEW','RESULT_PUBLISH')")
+        + "hasAnyAuthority('DAILY_COVERAGE_AUDIT_VIEW','RESULT_PUBLISH')")
 public class NotificationDeliveryAdminController {
     private final AcademicNotificationOutboxStore store;
 

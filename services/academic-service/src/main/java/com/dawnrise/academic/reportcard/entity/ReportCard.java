@@ -141,6 +141,10 @@ public class ReportCard {
         createdByUserId = actor;
     }
 
+    public Long getCreatedByUserId() {
+        return createdByUserId;
+    }
+
     public void submit(long expected) {
         expect(expected);
         if (status != ReportCardStatus.DRAFT)

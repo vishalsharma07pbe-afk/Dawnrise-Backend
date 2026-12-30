@@ -2,6 +2,7 @@ package com.dawnrise.academic.studentenrollment.controller;
 
 import com.dawnrise.academic.studentenrollment.dto.*;
 import com.dawnrise.academic.studentenrollment.service.StudentEnrollmentService;
+import com.dawnrise.academic.studentenrollment.security.StudentEnrollmentAccess;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import org.springframework.http.HttpStatus;
@@ -19,11 +20,14 @@ import java.util.List;
 public class StudentEnrollmentController {
 
     private final StudentEnrollmentService enrollmentService;
+    private final StudentEnrollmentAccess access;
 
     public StudentEnrollmentController(
-            StudentEnrollmentService enrollmentService
+            StudentEnrollmentService enrollmentService,
+            StudentEnrollmentAccess access
     ) {
         this.enrollmentService = enrollmentService;
+        this.access = access;
     }
 
     @PostMapping(
@@ -93,13 +97,18 @@ public class StudentEnrollmentController {
             @PathVariable @Positive long enrollmentId,
             JwtAuthenticationToken authentication
     ) {
-        return ResponseEntity.ok(
-                enrollmentService.getById(
-                        organizationId(authentication),
-                        academicYearId,
-                        enrollmentId
-                )
+        StudentEnrollmentResponse enrollment = enrollmentService.getById(
+                organizationId(authentication),
+                academicYearId,
+                enrollmentId
         );
+        access.requireSection(
+                authentication,
+                enrollment.academicYearId(),
+                enrollment.gradeLevelId(),
+                enrollment.sectionId()
+        );
+        return ResponseEntity.ok(enrollment);
     }
 
     @GetMapping(
@@ -117,6 +126,7 @@ public class StudentEnrollmentController {
             @PathVariable @Positive long sectionId,
             JwtAuthenticationToken authentication
     ) {
+        access.requireSection(authentication, academicYearId, gradeLevelId, sectionId);
         return ResponseEntity.ok(
                 enrollmentService.getSectionStudents(
                         organizationId(authentication),
@@ -140,12 +150,12 @@ public class StudentEnrollmentController {
             @PathVariable @Positive long studentUserId,
             JwtAuthenticationToken authentication
     ) {
-        return ResponseEntity.ok(
-                enrollmentService.getStudentHistory(
-                        organizationId(authentication),
-                        studentUserId
-                )
+        List<StudentEnrollmentResponse> history = enrollmentService.getStudentHistory(
+                organizationId(authentication),
+                studentUserId
         );
+        access.requireAnySection(authentication, history);
+        return ResponseEntity.ok(history);
     }
 
     @PutMapping(
