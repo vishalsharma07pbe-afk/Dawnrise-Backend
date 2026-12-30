@@ -15,6 +15,8 @@ import com.dawnrise.academic.studentattendance.reporting.security.StudentAttenda
 import com.dawnrise.academic.studentattendance.reporting.service.StudentAttendanceReportService;
 import com.dawnrise.academic.studentattendance.reporting.validation.StudentAttendanceReportValidator;
 import com.dawnrise.academic.studentenrollment.repository.StudentEnrollmentRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.dawnrise.academic.studentenrollment.integration.identity.StudentNameDirectory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
@@ -27,6 +29,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional(readOnly = true)
@@ -52,6 +55,17 @@ public class StudentAttendanceReportServiceImpl
     private final SchoolTimeZoneClient schoolTimeZoneClient;
 
     private final Clock clock;
+
+    private StudentNameDirectory studentNames;
+
+    @Autowired(required = false)
+    void setStudentNames(StudentNameDirectory studentNames) {
+        this.studentNames = studentNames;
+    }
+
+    private Map<Long, String> names(long organizationId, List<Long> studentUserIds) {
+        return studentNames == null ? Map.of() : studentNames.names(organizationId, studentUserIds);
+    }
 
     public StudentAttendanceReportServiceImpl(
             StudentAttendanceReportRepository reportRepository,
@@ -146,6 +160,9 @@ public class StudentAttendanceReportServiceImpl
                         )
                 );
 
+        Map<Long, String> names = names(organizationId,
+                students.stream().map(DailyStudentAttendanceRowResponse::studentUserId).toList());
+
         return new DailySectionAttendanceReportResponse(
                 session.getId(),
                 organizationId,
@@ -158,7 +175,7 @@ public class StudentAttendanceReportServiceImpl
                 session.getSubmissionType(),
                 session.getSubmittedAt(),
                 summary,
-                students
+                students.stream().map(row -> row.named(names.get(row.studentUserId()))).toList()
         );
     }
 
@@ -454,6 +471,9 @@ public class StudentAttendanceReportServiceImpl
                         )
                         .map(mapper::toLowAttendanceStudent);
 
+        Map<Long, String> names = names(organizationId,
+                students.getContent().stream().map(LowAttendanceStudentResponse::studentUserId).toList());
+
         return new LowAttendanceReportResponse(
                 organizationId,
                 academicYearId,
@@ -461,7 +481,7 @@ public class StudentAttendanceReportServiceImpl
                 sectionId,
                 dateRange,
                 safeThreshold,
-                AttendancePageResponse.from(students)
+                AttendancePageResponse.from(students.map(row -> row.named(names.get(row.studentUserId()))))
         );
     }
 

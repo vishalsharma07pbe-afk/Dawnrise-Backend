@@ -6,8 +6,21 @@ public record LowAttendanceStudentResponse(
         Long gradeLevelId,
         Long sectionId,
         String rollNumber,
-        AttendanceSummary summary
+        AttendanceSummary summary,
+        String studentName
 ) {
+
+    public LowAttendanceStudentResponse(
+            Long studentEnrollmentId, Long studentUserId, Long gradeLevelId,
+            Long sectionId, String rollNumber, AttendanceSummary summary
+    ) {
+        this(studentEnrollmentId, studentUserId, gradeLevelId, sectionId, rollNumber, summary, null);
+    }
+
+    public LowAttendanceStudentResponse named(String name) {
+        return new LowAttendanceStudentResponse(studentEnrollmentId, studentUserId, gradeLevelId,
+                sectionId, rollNumber, summary, name);
+    }
 
     public LowAttendanceStudentResponse {
         requirePositive(studentEnrollmentId, "Student enrollment ID");

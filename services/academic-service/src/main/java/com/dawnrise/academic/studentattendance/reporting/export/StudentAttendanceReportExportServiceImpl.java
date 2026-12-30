@@ -27,6 +27,7 @@ public class StudentAttendanceReportExportServiceImpl
             List.of(
                     "Attendance Date",
                     "Roll Number",
+                    "Student Name",
                     "Student User ID",
                     "Recorded Status",
                     "Effective Status",
@@ -85,6 +86,7 @@ public class StudentAttendanceReportExportServiceImpl
                     "Grade Level ID",
                     "Section ID",
                     "Roll Number",
+                    "Student Name",
                     "Present",
                     "Absent",
                     "Late",
@@ -419,6 +421,7 @@ public class StudentAttendanceReportExportServiceImpl
         return row(
                 attendanceDate,
                 student.rollNumber(),
+                student.studentName(),
                 student.studentUserId(),
                 student.recordedStatus(),
                 student.effectiveStatus(),
@@ -502,6 +505,7 @@ public class StudentAttendanceReportExportServiceImpl
                 student.gradeLevelId(),
                 student.sectionId(),
                 student.rollNumber(),
+                student.studentName(),
                 counts.presentCount(),
                 counts.absentCount(),
                 counts.lateCount(),
