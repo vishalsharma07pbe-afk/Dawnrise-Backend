@@ -111,14 +111,14 @@ FROM demo_schools s, (VALUES (1, 'Doctor visit', 2, NULL), (3, 'Visiting family'
 INSERT INTO library_settings(organization_id, loan_days, max_loans, max_renewals, fine_per_day) SELECT org, 14, 3, 2, 2 FROM demo_schools;
 INSERT INTO library_books(id, organization_id, title, author, isbn, category, shelf, copies)
 SELECT b + k.n, org, k.title, k.author, 'DEMO-' || k.n, k.category, k.shelf, k.copies FROM demo_schools, (VALUES
-    (1, 'The Clockmaker''s Garden', 'A. Sample', 'Story', 'A1', 4), (2, 'Stars for Beginners', 'B. Example', 'Science', 'B2', 3), (3, 'Numbers at Play', 'C. Specimen', 'Mathematics', 'B4', 5),
-    (4, 'Rivers and People', 'D. Sample', 'Geography', 'C1', 2), (5, 'First Steps in Code', 'E. Example', 'Computers', 'C3', 3), (6, 'A Book of Riddles', 'F. Specimen', 'Fun', 'A3', 1)) AS k(n, title, author, category, shelf, copies);
+    (1, 'The Clockmaker''s Garden', 'A. Sample', 'Story', 'A1', 8), (2, 'Stars for Beginners', 'B. Example', 'Science', 'B2', 8), (3, 'Numbers at Play', 'C. Specimen', 'Mathematics', 'B4', 7),
+    (4, 'Rivers and People', 'D. Sample', 'Geography', 'C1', 7), (5, 'First Steps in Code', 'E. Example', 'Computers', 'C3', 7), (6, 'A Book of Riddles', 'F. Specimen', 'Fun', 'A3', 1)) AS k(n, title, author, category, shelf, copies);
 INSERT INTO library_loans(organization_id, book_id, borrower_user_id, borrower_name, issued_on, due_on, returned_on, renewals, fine_per_day, fine_amount, fine_settled_as, issued_by_user_id, created_at)
 SELECT org, b + i % 5 + 1, uid, full_name, current_date - l.age, current_date - l.age + 14, current_date - l.back, 0, 2, coalesce(greatest(l.age - 14 - l.back, 0) * 2, 0),
-       CASE WHEN l.age - 14 - l.back > 0 AND i % 2 = 0 THEN 'PAID' END, u + 11, now() - l.age * interval '1 day'
+       CASE WHEN l.age - 14 - l.back > 0 AND i % 8 = 2 THEN 'PAID' END, u + 11, now() - l.age * interval '1 day'
 FROM demo_students, LATERAL (SELECT CASE i % 4 WHEN 0 THEN 6 WHEN 1 THEN 13 WHEN 2 THEN 40 ELSE 19 END AS age, CASE i % 4 WHEN 2 THEN 20 END AS back) l WHERE i <= 16;
 INSERT INTO library_loans(organization_id, book_id, borrower_user_id, borrower_name, issued_on, due_on, renewals, fine_per_day, issued_by_user_id)
-SELECT org, b + 6, uid, full_name, current_date - 3, current_date + 11, 0, 2, u + 11 FROM demo_staff WHERE role = 'TEACHER' AND n = 21;
+SELECT org, b + n % 5 + 1, uid, full_name, current_date - 3, current_date + 11, 0, 2, u + 11 FROM demo_staff WHERE role = 'TEACHER';
 
 CREATE TEMP TABLE demo_items(n int, name text, category text, place text, unit text, stock int, minimum int) ON COMMIT DROP;
 INSERT INTO demo_items VALUES (1, 'Whiteboard markers', 'STATIONERY', 'Main store', 'boxes', 6, 10), (2, 'A4 paper', 'STATIONERY', 'Main store', 'packs', 42, 20), (3, 'Test tubes', 'LABORATORY', 'Science lab', 'pieces', 85, 40),
@@ -147,6 +147,10 @@ SELECT org, department, CASE q.n WHEN 1 THEN request WHEN 2 THEN 'Extra supplies
        CASE WHEN q.n > 1 THEN pg_temp.called(u + staff) END, CASE q.n WHEN 3 THEN 'Done and checked' END, u + 20 + d.n, CASE q.n WHEN 3 THEN now() - interval '1 day' END, now() - q.n * interval '1 day'
 FROM demo_schools, demo_departments d, (VALUES (1, 'HIGH', 'OPEN'), (2, 'NORMAL', 'IN_PROGRESS'), (3, 'NORMAL', 'RESOLVED')) AS q(n, priority, status);
 
+INSERT INTO department_requests(organization_id, department, title, details, location, priority, status, raised_by_user_id, created_at)
+SELECT org, CASE n % 2 WHEN 0 THEN 'MAINTENANCE' ELSE 'HOUSEKEEPING' END, CASE n % 2 WHEN 0 THEN 'Door lock is stiff' ELSE 'Please empty the paper bins' END,
+       'No hurry.', job || '''s desk', 'NORMAL', 'OPEN', uid, now() - n * interval '3 hours' FROM demo_staff WHERE n BETWEEN 5 AND 16 OR role = 'TEACHER';
+
 INSERT INTO visitors(organization_id, visitor_name, phone, purpose, meeting_with, badge_number, arrived_at, left_at, recorded_by_user_id)
 SELECT org, v.who, '+91000820' || lpad(v.n::text, 4, '0'), v.purpose, v.meets, 'V' || v.n, now() - v.came * interval '1 minute', now() - v.gone * interval '1 minute', u + 1
 FROM demo_schools, (VALUES (1, 'Demo Courier', 'Parcel delivery', 'School office', 15, NULL), (2, 'Demo Publisher', 'Book samples', 'Librarian', 40, NULL), (3, 'Demo Electrician', 'Repair work', 'Maintenance', 1500, 1400),
@@ -159,6 +163,9 @@ FROM demo_students, LATERAL (SELECT * FROM (VALUES (0, 'APPRECIATION', 'Helped a
     (3, 'DISCIPLINE', 'Phone used in class', 'First time.', i % 8 = 3, CASE WHEN i % 8 = 3 THEN 'CLOSED' ELSE 'OPEN' END, CASE WHEN i % 8 = 3 THEN 'Spoke with the family; settled.' END)) AS x(k, kind, title, details, shared, status, outcome) WHERE k = i % 4) r;
 INSERT INTO student_records(organization_id, student_user_id, student_name, kind, title, details, occurred_on, shared_with_family, status, recorded_by_user_id)
 SELECT org, uid, full_name, 'ACHIEVEMENT', 'Full attendance this month', 'Keep it up.', current_date - 1, true, 'RECORDED', u + 20 + section_no FROM demo_students WHERE roll_no IN (1, 2, 5);
+
+INSERT INTO student_records(organization_id, student_user_id, student_name, kind, title, details, occurred_on, shared_with_family, status, recorded_by_user_id)
+SELECT org, uid, full_name, 'APPRECIATION', 'Kind and helpful in class', 'Shared books with a new classmate.', current_date - 4, true, 'RECORDED', u + 25 FROM demo_students WHERE i % 4 <> 0;
 
 INSERT INTO family_concerns(organization_id, kind, subject, message, raised_by_user_id, raised_by_name, status, reply, replied_by_user_id, replied_at, created_at)
 SELECT org, c.kind, c.subject, c.message, p.uid, p.full_name, CASE WHEN c.reply IS NULL THEN 'OPEN' ELSE 'ANSWERED' END, c.reply,
@@ -186,21 +193,25 @@ CREATE TEMP TABLE demo_threads ON COMMIT DROP AS
 SELECT s.org, s.b + 10 * c.n + t.n AS id, s.u + 40 + 8 * ((c.n - 1) % 2) + t.n AS parent, s.u + 60 + 8 * (c.n - 1) + t.n AS student, s.u + 20 + c.n AS teacher, t.*
 FROM demo_schools s, generate_series(1, 3) AS c(n), (VALUES (1, 'Homework help', 'OPEN', 'My child found the fractions homework hard. Can you help?', 'Of course. I will go over it again tomorrow in class.', 'Thank you so much.'),
     (2, 'Reading at home', 'RESOLVED', 'Which book should we read at home?', 'Any story book from the library. Ten minutes a day is enough.', NULL)) AS t(n, subject, status, first, second, third);
+CREATE TEMP TABLE demo_talks ON COMMIT DROP AS
+SELECT *, b + 100 + n AS id, CASE role WHEN 'TEACHER' THEN 'Annual day plan' ELSE 'Plan for next week' END AS subject,
+       CASE role WHEN 'TEACHER' THEN 'Could your class open the annual day with a song?' ELSE 'Please send me your plan for next week by Friday.' END AS body
+FROM demo_staff WHERE role <> 'PRINCIPAL';
 INSERT INTO parent_communication_threads(id, organization_id, guardian_user_id, student_user_id, contact_user_id, contact_kind, category, subject, status, head_eligible_at, last_message_at, thread_kind)
 SELECT id, org, parent, student, teacher, 'ASSIGNED_TEACHER', 'ACADEMIC', subject, status, now() + interval '3 days', now() - interval '2 hours', 'PARENT' FROM demo_threads
-UNION ALL SELECT b + 90, org, u + 2, u + 2, u + 21, 'DIRECT_STAFF', 'DIRECT', 'Annual day plan', 'OPEN', now() + interval '3 days', now() - interval '1 hour', 'STAFF_DIRECT' FROM demo_schools;
+UNION ALL SELECT id, org, u + 2, u + 2, uid, 'DIRECT_STAFF', 'DIRECT', subject, 'OPEN', now() + interval '3 days', now() - interval '1 hour', 'STAFF_DIRECT' FROM demo_talks;
 INSERT INTO parent_communication_participants(organization_id, thread_id, user_id, participant_role)
 SELECT org, id, parent, 'GUARDIAN' FROM demo_threads UNION ALL SELECT org, id, teacher, 'CONTACT' FROM demo_threads
-UNION ALL SELECT org, b + 90, u + 2, 'INITIATOR' FROM demo_schools UNION ALL SELECT org, b + 90, u + 21, 'RECIPIENT' FROM demo_schools;
+UNION ALL SELECT org, id, u + 2, 'INITIATOR' FROM demo_talks UNION ALL SELECT org, id, uid, 'RECIPIENT' FROM demo_talks;
 INSERT INTO parent_communication_messages(organization_id, thread_id, sender_user_id, body, idempotency_key, created_at)
 SELECT t.org, t.id, m.sender, m.body, 'demo-' || t.id || '-' || m.k, now() - (6 - m.k) * interval '2 hours' FROM demo_threads t,
 LATERAL (VALUES (1, t.parent, t.first), (2, t.teacher, t.second), (3, t.parent, t.third)) AS m(k, sender, body) WHERE m.body IS NOT NULL ORDER BY t.id, m.k;
 INSERT INTO parent_communication_messages(organization_id, thread_id, sender_user_id, body, idempotency_key, created_at)
-SELECT org, b + 90, u + 2, 'Could your class open the annual day with a song?', 'demo-staff-1', now() - interval '1 hour' FROM demo_schools;
+SELECT org, id, u + 2, body, 'demo-' || id, now() - interval '1 hour' FROM demo_talks;
 
 -- Staff leave: policies, balances for everyone, and requests in every state.
 INSERT INTO staff_leave_types(id, organization_id, code, name, active_from, yearly_allowance, applicable_roles, created_by_user_id)
-SELECT b + t.n, org, t.code, t.name, date_trunc('year', current_date)::date - 365, t.days, ARRAY[]::varchar[], u + 8
+SELECT b + t.n, org, t.code, t.name, date_trunc('year', current_date)::date - 365, t.days, (SELECT array_agg(DISTINCT role)::varchar[] FROM demo_people WHERE n <= 30), u + 8
 FROM demo_schools, (VALUES (1, 'CASUAL', 'Casual leave', 12), (2, 'SICK', 'Sick leave', 10), (3, 'EARNED', 'Earned leave', 15)) AS t(n, code, name, days);
 INSERT INTO staff_leave_approver_mappings(organization_id, staff_category, stage, approver_user_id)
 SELECT org, m.category, m.stage, u + m.n FROM demo_schools, (VALUES ('TEACHING', 'ACADEMIC_HEAD', 3), ('TEACHING', 'PRINCIPAL', 2), ('NON_TEACHING', 'HR', 8), ('NON_TEACHING', 'PRINCIPAL', 2)) AS m(category, stage, n);
@@ -208,7 +219,11 @@ CREATE TEMP TABLE demo_leave ON COMMIT DROP AS
 SELECT s.*, l.*, s.b + l.k AS id, s.u + l.staff AS person FROM demo_schools s, (VALUES
     (1, 21, 1, 7, 2, 'PENDING', 'Family function', 3, 'PENDING', 2, 'WAITING'), (2, 22, 2, -12, 2, 'APPROVED', 'Fever', 3, 'APPROVED', 2, 'APPROVED'), (3, 23, 1, 14, 1, 'PENDING', 'Personal work', 3, 'APPROVED', 2, 'PENDING'),
     (4, 24, 3, -30, 3, 'REJECTED', 'Travel', 3, 'APPROVED', 2, 'REJECTED'), (5, 9, 1, 5, 1, 'PENDING', 'Bank work', 8, 'PENDING', 2, 'WAITING'), (6, 11, 2, -8, 1, 'APPROVED', 'Unwell', 8, 'APPROVED', 2, 'APPROVED'),
-    (7, 17, 1, 9, 2, 'PENDING', 'Village visit', 8, 'APPROVED', 2, 'PENDING')) AS l(k, staff, kind, first_day, days, status, reason, step1, state1, step2, state2);
+    (7, 17, 1, 9, 2, 'PENDING', 'Village visit', 8, 'APPROVED', 2, 'PENDING')) AS l(k, staff, kind, first_day, days, status, reason, step1, state1, step2, state2)
+UNION ALL
+SELECT s.*, 20 + p.n, p.n, 3, -60 - p.n, 1, 'APPROVED', 'Family matter', CASE WHEN p.n IN (2, 3, 8) THEN 1 WHEN p.role = 'TEACHER' THEN 3 ELSE 8 END, 'APPROVED',
+       CASE p.n WHEN 2 THEN 4 ELSE 2 END, 'APPROVED', s.b + 20 + p.n, p.uid
+FROM demo_schools s JOIN demo_people p USING (org) WHERE p.n <= 30 AND p.role <> 'GOVERNING_AUTHORITY';
 INSERT INTO staff_leave_balances(organization_id, staff_user_id, leave_type_id, leave_year, accrued, used, pending)
 SELECT f.org, f.uid, f.b + t.n, y, t.days, coalesce(sum(l.days) FILTER (WHERE l.status = 'APPROVED'), 0), coalesce(sum(l.days) FILTER (WHERE l.status = 'PENDING'), 0)
 FROM demo_staff f CROSS JOIN (VALUES (1, 12), (2, 10), (3, 15)) AS t(n, days) CROSS JOIN generate_series(extract(year FROM current_date)::int, extract(year FROM current_date)::int + 1) y
@@ -220,7 +235,7 @@ SELECT id, org, person, b + kind, CASE days WHEN 1 THEN 'FULL_DAY' ELSE 'DATE_RA
 INSERT INTO staff_leave_revisions(organization_id, leave_request_id, revision_number, leave_type_id, request_kind, start_date, end_date, units, reason, created_by_user_id)
 SELECT organization_id, id, 1, leave_type_id, request_kind, start_date, end_date, units, reason, requester_user_id FROM staff_leave_requests WHERE organization_id IN (SELECT org FROM demo_schools);
 INSERT INTO staff_leave_approvals(organization_id, leave_request_id, step_number, approver_role, approver_user_id, status, reason, decided_at, revision_number)
-SELECT l.org, l.id, a.step, CASE a.who WHEN 2 THEN 'PRINCIPAL' WHEN 3 THEN 'ACADEMIC_HEAD' ELSE 'HR' END, l.u + a.who, a.state,
+SELECT l.org, l.id, a.step, CASE a.who WHEN 2 THEN 'PRINCIPAL' WHEN 3 THEN 'ACADEMIC_HEAD' WHEN 8 THEN 'HR' ELSE 'ADMINISTRATIVE_AUTHORITY' END, l.u + a.who, a.state,
        CASE a.state WHEN 'APPROVED' THEN 'Approved' WHEN 'REJECTED' THEN 'Too many teachers are away that week' END, CASE WHEN a.state IN ('APPROVED', 'REJECTED') THEN now() - interval '4 hours' END, 1
 FROM demo_leave l, LATERAL (VALUES (1, l.step1, l.state1), (2, l.step2, l.state2)) AS a(step, who, state);
 INSERT INTO staff_leave_audit(organization_id, leave_request_id, actor_user_id, action) SELECT org, id, person, 'SUBMITTED' FROM demo_leave;
