@@ -221,6 +221,14 @@ public class StudentEnrollmentServiceImpl
 
     @Override
     @Transactional(readOnly = true)
+    public List<Long> getEnrolledStudentIds(long organizationId, long academicYearId) {
+        findAcademicYear(organizationId, academicYearId);
+        return enrollmentRepository.findStudentUserIds(
+                organizationId, academicYearId, StudentEnrollmentStatus.ENROLLED);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<StudentEnrollmentResponse> getSectionStudents(
             long organizationId,
             long academicYearId,

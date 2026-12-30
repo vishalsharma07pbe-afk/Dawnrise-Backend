@@ -41,6 +41,9 @@ public interface StudentEnrollmentService {
             long sectionId
     );
 
+    /** Students who already have a class in this year, so that only the others are offered for enrollment. */
+    List<Long> getEnrolledStudentIds(long organizationId, long academicYearId);
+
     List<StudentEnrollmentResponse> getStudentHistory(
             long organizationId,
             long studentUserId
