@@ -353,7 +353,8 @@ public class ResultSubjectSheetService {
             return;
         }
         if (item.marksObtained() == null) {
-            throw new InvalidResultException("Marks are required for present students");
+            // A draft may be saved part-way; submit() refuses a sheet with missing marks.
+            return;
         }
         if (item.marksObtained().compareTo(maximumMarks) > 0) {
             throw new InvalidResultException("Marks cannot exceed the scheduled assessment maximum");

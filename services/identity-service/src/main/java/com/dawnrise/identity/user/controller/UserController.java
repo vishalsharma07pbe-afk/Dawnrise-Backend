@@ -1,5 +1,7 @@
 package com.dawnrise.identity.user.controller;
 
+import com.dawnrise.identity.user.enums.UserRole;
+import java.util.Set;
 import com.dawnrise.identity.auth.security.AuthorizationContext;
 import com.dawnrise.identity.common.dto.PageResponse;
 import com.dawnrise.identity.user.dto.CreateUserRequest;
@@ -97,6 +99,8 @@ public class UserController {
     @GetMapping
     public ResponseEntity<PageResponse<UserResponse>> getAllUsers(
             @PathVariable Long organizationId,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) Set<UserRole> role,
             @AuthenticationPrincipal Jwt jwt,
             @PageableDefault(
                     page = 0,
@@ -105,8 +109,17 @@ public class UserController {
             )
             Pageable pageable
     ) {
-        PageResponse<UserResponse> response =
-                userService.getAllUsersByOrganization(
+        boolean filtered = (query != null && !query.isBlank())
+                || (role != null && !role.isEmpty());
+        PageResponse<UserResponse> response = filtered
+                ? userService.searchUsersByOrganization(
+                        organizationId,
+                        Long.valueOf(jwt.getSubject()),
+                        query,
+                        role,
+                        pageable
+                )
+                : userService.getAllUsersByOrganization(
                         organizationId,
                         Long.valueOf(jwt.getSubject()),
                         pageable

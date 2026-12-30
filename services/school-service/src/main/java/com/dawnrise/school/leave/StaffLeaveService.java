@@ -17,6 +17,7 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -203,7 +204,16 @@ public class StaffLeaveService {
     }
 
     @Transactional(readOnly=true) public List<RequestView> mine(long org,long actor){return ids("SELECT id FROM staff_leave_requests WHERE organization_id=:org AND requester_user_id=:actor AND status<>'DELETED' ORDER BY created_at DESC",p("org",org).addValue("actor",actor)).stream().map(id->request(org,id,true)).toList();}
-    @Transactional(readOnly=true) public List<RequestView> queue(long org,long actor){return ids("SELECT r.id FROM staff_leave_requests r JOIN staff_leave_approvals a ON a.leave_request_id=r.id AND a.organization_id=r.organization_id AND a.revision_number=r.current_revision WHERE r.organization_id=:org AND r.status='PENDING' AND a.approver_user_id=:actor AND a.status='PENDING' ORDER BY r.submitted_at,r.id",p("org",org).addValue("actor",actor)).stream().map(id->request(org,id,true)).toList();}
+    @Transactional(readOnly=true) public List<RequestView> queue(long org,long actor){return named(org,ids("SELECT r.id FROM staff_leave_requests r JOIN staff_leave_approvals a ON a.leave_request_id=r.id AND a.organization_id=r.organization_id AND a.revision_number=r.current_revision WHERE r.organization_id=:org AND r.status='PENDING' AND a.approver_user_id=:actor AND a.status='PENDING' ORDER BY r.submitted_at,r.id",p("org",org).addValue("actor",actor)).stream().map(id->request(org,id,true)).toList());}
+    private List<RequestView> named(long org,List<RequestView> requests){
+        Map<Long,String> names=new HashMap<>();
+        for(RequestView request:requests)names.computeIfAbsent(request.requesterUserId(),user->requesterName(org,user));
+        return requests.stream().map(request->request.withRequesterName(names.get(request.requesterUserId()))).toList();
+    }
+    private String requesterName(long org,long user){
+        try{return identities.staff(org,user).displayName();}
+        catch(RuntimeException exception){return null;}
+    }
     @Transactional(readOnly=true) public List<AuditView> audit(long org,long actor,long id,boolean reviewer){RequestHead head=head(org,id,false);if(head.requester()!=actor&&!reviewer)throw new ResourceNotFoundException("Leave request not found");return jdbc.query("SELECT action,actor_user_id,reason,occurred_at FROM staff_leave_audit WHERE organization_id=:org AND leave_request_id=:id ORDER BY occurred_at,id",p("org",org).addValue("id",id),(rs,n)->new AuditView(rs.getString(1),rs.getLong(2),rs.getString(3),rs.getObject(4,OffsetDateTime.class)));}
     @Transactional(readOnly=true) public List<CalendarEntry> calendar(long org,LocalDate start,LocalDate end){return jdbc.query("SELECT r.id,r.requester_user_id,r.start_date,r.end_date,r.request_kind,r.status FROM staff_leave_requests r WHERE r.organization_id=:org AND r.status IN ('APPROVED','PARTIALLY_CANCELLED') AND r.start_date<=:end AND r.end_date>=:start ORDER BY r.start_date,r.id",p("org",org).addValue("start",start).addValue("end",end),(rs,n)->{long user=rs.getLong(2);String name=identities.staff(org,user).displayName();return new CalendarEntry(rs.getLong(1),user,name,rs.getObject(3,LocalDate.class),rs.getObject(4,LocalDate.class),RequestKind.valueOf(rs.getString(5)),rs.getString(6));});}
 

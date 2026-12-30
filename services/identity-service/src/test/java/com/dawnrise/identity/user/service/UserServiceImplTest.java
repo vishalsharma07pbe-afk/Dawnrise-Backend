@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -1154,6 +1155,21 @@ public class UserServiceImplTest {
         verify(userRepository).findStaffByOrganizationId(1L, pageable);
         verify(userRepository).findFamiliesByOrganizationId(1L, pageable);
         verify(userRepository, never()).findAllByOrganizationId(anyLong(), any(Pageable.class));
+    }
+
+    @Test
+    void searchUsersByOrganization_searchesOnlyTheOfficesOwnPeople() {
+        Pageable pageable = PageRequest.of(0, 20);
+        User hr = user(99L, 1L, "hr01", "hr@dawnrise.com");
+        hr.setRoles(Set.of(UserRole.HR));
+        when(userRepository.findByOrganizationIdAndId(1L, 99L)).thenReturn(Optional.of(hr));
+        when(userRepository.searchByOrganizationId(eq(1L), eq("%50!%%"), eq(true), eq(false), eq(false),
+                eq(Set.of(UserRole.STUDENT)), eq(pageable))).thenReturn(new PageImpl<>(List.of(), pageable, 0));
+
+        userService.searchUsersByOrganization(1L, 99L, " 50% ", Set.of(UserRole.STUDENT), pageable);
+
+        verify(userRepository).searchByOrganizationId(1L, "%50!%%", true, false, false,
+                Set.of(UserRole.STUDENT), pageable);
     }
 
     @Test

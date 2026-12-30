@@ -1,5 +1,6 @@
 package com.dawnrise.identity.user.service;
 
+import java.util.Set;
 import com.dawnrise.identity.common.dto.PageResponse;
 import com.dawnrise.identity.auth.security.AuthorizationContext;
 import com.dawnrise.identity.user.dto.CreateUserRequest;
@@ -23,6 +24,14 @@ public interface UserService {
             Long organizationId,
             Long viewerUserId,
             Long userId
+    );
+
+    PageResponse<UserResponse> searchUsersByOrganization(
+            Long organizationId,
+            Long viewerUserId,
+            String query,
+            Set<UserRole> roles,
+            Pageable pageable
     );
 
     PageResponse<UserResponse> getAllUsersByOrganization(

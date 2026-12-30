@@ -15,7 +15,14 @@ public final class LearningDtos {
     public record Review(long studentUserId,String status,OffsetDateTime submittedAt,Long reviewedBy,OffsetDateTime reviewedAt,String feedback,long version) {}
     public record Post(long id,String type,String status,long academicYearId,long gradeLevelId,long sectionId,long gradeLevelSubjectId,long teacherUserId,String title,String instructions,LocalDate lessonDate,String topics,String pagesExercises,String recap,OffsetDateTime dueAt,Long relatedClassworkId,int points,long version,OffsetDateTime publishedAt,OffsetDateTime updatedAt,List<Task> tasks,List<Link> links,List<Attachment> attachments,Review review) {}
     public record ReviewDecision(@NotBlank @Pattern(regexp="VERIFIED|CHANGES_REQUESTED") String decision,@Size(max=2000) String feedback,long version) {}
-    public record ReviewQueueItem(long postId,String title,OffsetDateTime dueAt,long studentUserId,OffsetDateTime submittedAt,long reviewVersion) {}
+    public record ReviewQueueItem(long postId,String title,OffsetDateTime dueAt,long studentUserId,OffsetDateTime submittedAt,long reviewVersion, String studentName) {
+        public ReviewQueueItem(long postId, String title, OffsetDateTime dueAt, long studentUserId, OffsetDateTime submittedAt, long reviewVersion) {
+            this(postId, title, dueAt, studentUserId, submittedAt, reviewVersion, null);
+        }
+        public ReviewQueueItem withStudentName(String value) {
+            return new ReviewQueueItem(postId, title, dueAt, studentUserId, submittedAt, reviewVersion, value);
+        }
+}
     public record PointEntry(long id,long academicYearId,long recipientUserId,String sourceType,String sourceId,int amount,long issuerUserId,String reason,Long adjustmentOfId,OffsetDateTime createdAt) {}
     public record PointsSummary(int total,List<PointEntry> entries) {}
     public record RewardSettings(long academicYearId,int verifiedHomeworkPoints,long version,Long updatedByUserId,OffsetDateTime updatedAt) {}
