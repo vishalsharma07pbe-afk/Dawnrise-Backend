@@ -69,6 +69,38 @@ public interface UserRepository extends JpaRepository<User, Long> {
             Pageable pageable
     );
 
+    /** People holding at least one role outside the family roles, or still waiting for a role. */
+    @Query("""
+            select user
+            from User user
+            where user.organizationId = :organizationId
+                and (user.roles is empty
+                    or exists (select 1 from User member join member.roles role
+                        where member.id = user.id
+                            and role not in (com.dawnrise.identity.user.enums.UserRole.STUDENT,
+                                com.dawnrise.identity.user.enums.UserRole.PARENT)))
+            """)
+    Page<User> findStaffByOrganizationId(
+            @Param("organizationId") Long organizationId,
+            Pageable pageable
+    );
+
+    /** People who are only students or parents. */
+    @Query("""
+            select user
+            from User user
+            where user.organizationId = :organizationId
+                and user.roles is not empty
+                and not exists (select 1 from User member join member.roles role
+                    where member.id = user.id
+                        and role not in (com.dawnrise.identity.user.enums.UserRole.STUDENT,
+                            com.dawnrise.identity.user.enums.UserRole.PARENT))
+            """)
+    Page<User> findFamiliesByOrganizationId(
+            @Param("organizationId") Long organizationId,
+            Pageable pageable
+    );
+
     @Query("""
             select count(user)
             from User user

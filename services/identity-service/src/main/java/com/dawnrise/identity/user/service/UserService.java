@@ -21,11 +21,13 @@ public interface UserService {
 
     UserResponse getUserById(
             Long organizationId,
+            Long viewerUserId,
             Long userId
     );
 
     PageResponse<UserResponse> getAllUsersByOrganization(
             Long organizationId,
+            Long viewerUserId,
             Pageable pageable
     );
 

@@ -77,9 +77,14 @@ public class UserController {
     @GetMapping("/{userId}")
     public ResponseEntity<UserResponse> getUserById(
             @PathVariable Long organizationId,
-            @PathVariable Long userId
+            @PathVariable Long userId,
+            @AuthenticationPrincipal Jwt jwt
     ) {
-        UserResponse response = userService.getUserById(organizationId, userId);
+        UserResponse response = userService.getUserById(
+                organizationId,
+                Long.valueOf(jwt.getSubject()),
+                userId
+        );
         return ResponseEntity.ok(response);
     }
 
@@ -92,6 +97,7 @@ public class UserController {
     @GetMapping
     public ResponseEntity<PageResponse<UserResponse>> getAllUsers(
             @PathVariable Long organizationId,
+            @AuthenticationPrincipal Jwt jwt,
             @PageableDefault(
                     page = 0,
                     size = 20,
@@ -102,6 +108,7 @@ public class UserController {
         PageResponse<UserResponse> response =
                 userService.getAllUsersByOrganization(
                         organizationId,
+                        Long.valueOf(jwt.getSubject()),
                         pageable
                 );
 

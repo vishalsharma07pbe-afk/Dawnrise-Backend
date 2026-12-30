@@ -159,7 +159,7 @@ class UserControllerSecurityIntegrationTest {
     @Test
     void viewSelf_withProfileViewSelf_succeeds() throws Exception {
         useJwt("token", 1L, 10L, Set.of("TEACHER"), Set.of("PROFILE_VIEW_SELF"));
-        when(userService.getUserById(1L, 10L))
+        when(userService.getUserById(1L, 10L, 10L))
                 .thenReturn(response(10L, 1L, "teacher01"));
 
         mockMvc.perform(get(BASE_URL + "/{userId}", 1L, 10L)
@@ -180,7 +180,7 @@ class UserControllerSecurityIntegrationTest {
     @Test
     void viewOther_withUserViewSameTenant_succeeds() throws Exception {
         useJwt("token", 1L, 10L, Set.of("HR"), Set.of("USER_VIEW"));
-        when(userService.getUserById(1L, 11L))
+        when(userService.getUserById(1L, 10L, 11L))
                 .thenReturn(response(11L, 1L, "student01"));
 
         mockMvc.perform(get(BASE_URL + "/{userId}", 1L, 11L)

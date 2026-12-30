@@ -29,6 +29,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -97,6 +98,8 @@ class IdentityServiceApplicationTests {
     private JavaMailSender mailSender;
     @MockitoBean
     private NamedParameterJdbcTemplate notificationJdbcTemplate;
+    @MockitoBean
+    private JdbcClient jdbcClient;
 
     @Test
     void contextLoads() {
