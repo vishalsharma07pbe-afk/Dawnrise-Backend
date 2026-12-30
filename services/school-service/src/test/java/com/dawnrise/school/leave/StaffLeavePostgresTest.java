@@ -30,7 +30,7 @@ class StaffLeavePostgresTest {
         Assumptions.assumeTrue(url!=null&&url.startsWith("jdbc:postgresql:")&&!url.contains("identity_service_db"));
         var dataSource=new DriverManagerDataSource(url,System.getenv().getOrDefault("SCHOOL_NOTIFICATION_TEST_DATABASE_USER","postgres"),System.getenv().getOrDefault("SCHOOL_NOTIFICATION_TEST_DATABASE_PASSWORD",""));
         Flyway.configure().dataSource(dataSource).load().migrate();jdbc=new JdbcTemplate(dataSource);
-        jdbc.execute("TRUNCATE staff_leave_coverage_delivery_audit,staff_leave_coverage_outbox,staff_leave_policy_audit,staff_leave_balance_adjustments,staff_leave_audit,staff_leave_approvals,staff_leave_requests,staff_leave_approval_rules,staff_leave_balances,staff_leave_types,school_notification_outbox,schools RESTART IDENTITY CASCADE");
+        jdbc.execute("TRUNCATE staff_leave_approver_mappings,staff_leave_coverage_delivery_audit,staff_leave_coverage_outbox,staff_leave_policy_audit,staff_leave_balance_adjustments,staff_leave_audit,staff_leave_approvals,staff_leave_requests,staff_leave_approval_rules,staff_leave_balances,staff_leave_types,school_notification_outbox,schools RESTART IDENTITY CASCADE");
         jdbc.update("INSERT INTO schools(id,school_code,name,email,phone,status) VALUES(1,'ONE','One','one@test.invalid','111','ACTIVE'),(2,'TWO','Two','two@test.invalid','222','ACTIVE')");
         jdbc.update("INSERT INTO staff_leave_types(id,organization_id,code,name,active_from,yearly_allowance,applicable_roles,created_by_user_id) VALUES(10,1,'CASUAL','Casual',CURRENT_DATE,12,ARRAY['TEACHER'],5)");
     }
