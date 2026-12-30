@@ -176,6 +176,12 @@ contents are environment assignments, not Spring property keys. The shell
 launcher is preferred because it validates the variables and supplies the same
 shared credentials to every service.
 
+### Hands-free voice mode
+
+Nothing to start: without a model, voice uses the words the app knows itself. For
+freely spoken sentences run [Ollama](https://ollama.com) (`ollama pull qwen2.5:7b`) and set
+`VOICE_MODEL_URL=http://localhost:11434` in `.env.shared.local`.
+
 ### Demo schools
 
 `./demo/demo-schools.sh load` fills the local databases with two invented schools that

@@ -91,6 +91,10 @@ services:
       SCHOOL_SERVICE_DB_USERNAME: ${SCHOOL_SERVICE_DB_USERNAME:-school_service_user}
       SCHOOL_SERVICE_DB_PASSWORD: ${SCHOOL_SERVICE_DB_PASSWORD:?required}
       SCHOOL_DEFAULT_TIME_ZONE: ${SCHOOL_DEFAULT_TIME_ZONE:-Asia/Kolkata}
+      VOICE_MODEL_URL: ${VOICE_MODEL_URL:-}
+      VOICE_MODEL: ${VOICE_MODEL:-qwen2.5:7b}
+      VOICE_MODEL_TIMEOUT: ${VOICE_MODEL_TIMEOUT:-8s}
+      VOICE_ONLINE_SPEECH: ${VOICE_ONLINE_SPEECH:-TAP}
 
   academic-service:
     <<: *service
@@ -105,6 +109,17 @@ services:
       ACADEMIC_SERVICE_DB_URL: ${ACADEMIC_SERVICE_DB_URL:-jdbc:postgresql://postgres:5432/academic_service_db}
       ACADEMIC_SERVICE_DB_USERNAME: ${ACADEMIC_SERVICE_DB_USERNAME:-academic_service_user}
       ACADEMIC_SERVICE_DB_PASSWORD: ${ACADEMIC_SERVICE_DB_PASSWORD:?required}
+
+  # Optional: the model that understands freely spoken sentences. Not published; only school-service calls it.
+  voice-model:
+    profiles: [voice]
+    image: ${VOICE_MODEL_IMAGE:-ollama/ollama:latest}
+    restart: unless-stopped
+    networks: [internal]
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"
+    volumes:
+      - voice-models:/root/.ollama
 
   website:
     profiles: [web]
@@ -141,6 +156,7 @@ networks:
 
 volumes:
   postgres-data:
+  voice-models:
 
 secrets:
   jwt_private_key:

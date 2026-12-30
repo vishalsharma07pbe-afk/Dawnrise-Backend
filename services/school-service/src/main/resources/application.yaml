@@ -39,6 +39,13 @@ management:
 dawnrise:
   school:
     default-time-zone: ${SCHOOL_DEFAULT_TIME_ZONE:Asia/Kolkata}
+  voice:
+    # Address of the platform's own Ollama server. Empty: voice works with the words the app knows itself.
+    model-url: ${VOICE_MODEL_URL:}
+    model: ${VOICE_MODEL:qwen2.5:7b}
+    timeout: ${VOICE_MODEL_TIMEOUT:8s}
+    # Browsers that turn speech into words on Google's or Apple's servers: OFF, TAP or ALWAYS.
+    online-speech: ${VOICE_ONLINE_SPEECH:TAP}
   notification-relay:
     academic-base-url: ${ACADEMIC_SERVICE_BASE_URL:http://localhost:8082}
     api-key: ${ACADEMIC_INTERNAL_API_KEY:}
