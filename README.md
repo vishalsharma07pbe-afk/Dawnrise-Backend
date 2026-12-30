@@ -105,6 +105,41 @@ GET  /api/v1/organizations/{organizationId}/security-audit-events
 
 ## Local Development
 
+### Start everything with one command
+
+Keep `dawnrise-backend`, `dawnrise-web` and `dawnrise-frontend` in the same folder.
+Run this once per computer, from the backend folder:
+
+```bash
+./scripts/dawnrise install
+```
+
+After that, from any folder:
+
+```bash
+dawnrise start     # database, the three services, the website and the school app
+dawnrise stop      # stop them again; your data is kept
+dawnrise status    # what is running
+dawnrise logs school-app
+dawnrise demo      # load the demo schools, so there is something to sign in to
+```
+
+The school app opens at http://localhost:5174 and the website at http://localhost:5173.
+The first start takes a few minutes: it creates `.env.shared.local`, the sign-in keys and
+the databases if they are missing, builds the services and installs the web packages. It
+never replaces settings, keys or databases that already exist, and leaves alone any
+service you started yourself.
+
+It needs Java 21, Node.js 24 (or 22.13 and later) and PostgreSQL. If one is missing it
+prints the Homebrew command that installs it. With `mailpit` installed, activation and
+password emails are caught at http://localhost:8025 instead of being lost.
+
+If the apps are kept elsewhere, set `DAWNRISE_WEBSITE_DIR` and `DAWNRISE_SCHOOL_APP_DIR`
+(the folder with `package.json`). To add a new service to the command, follow the note at
+the top of `scripts/dawnrise`.
+
+### Run one service at a time
+
 Requirements:
 
 - Java 21;

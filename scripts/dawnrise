@@ -1,0 +1,489 @@
+#!/bin/bash
+# Starts, stops and checks everything Dawnrise needs on a development computer.
+# See "Start everything with one command" in README.md. Works with the bash 3.2
+# that macOS ships, so no associative arrays, "wait -n" or "${name,,}".
+
+set -u
+
+# Follow links, because `dawnrise install` puts a link to this file on the PATH.
+self=${BASH_SOURCE[0]}
+while [ -L "$self" ]; do
+    target=$(readlink "$self")
+    case "$target" in /*) self=$target ;; *) self=$(dirname "$self")/$target ;; esac
+done
+scripts_dir=$(cd -P "$(dirname "$self")" && pwd) || exit 1
+backend_dir=$(dirname "$scripts_dir")
+settings="$backend_dir/.env.shared.local"
+state_dir="$backend_dir/.dawnrise"
+start_timeout=${DAWNRISE_START_TIMEOUT:-300}
+
+# ---- What gets started -------------------------------------------------------
+# To add something new: add its name here, then one line in each function below.
+all="identity-service school-service academic-service website school-app"
+
+port_of() {
+    case "$1" in
+        identity-service) echo 8081 ;;
+        school-service) echo 8080 ;;
+        academic-service) echo 8082 ;;
+        website) echo 5173 ;;
+        school-app) echo 5174 ;;
+        mail) echo 1025 ;;
+    esac
+}
+
+label_of() {
+    case "$1" in
+        identity-service) echo "Sign-in and accounts" ;;
+        school-service) echo "School service" ;;
+        academic-service) echo "Academic service" ;;
+        website) echo "Website" ;;
+        school-app) echo "School app" ;;
+        mail) echo "Test mailbox" ;;
+    esac
+}
+
+# Runs in the background in its own process group, with output going to its log.
+run() {
+    case "$1" in
+        *-service) exec "$scripts_dir/run-service.sh" "$1" ;;
+        website) cd "$website_dir" && exec npm run dev ;;
+        school-app) cd "$school_app_dir" && exec npm run dev ;;
+        mail) exec mailpit --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025 ;;
+    esac
+}
+
+is_ready() {
+    case "$1" in
+        *-service) fetch "http://localhost:$(port_of "$1")/actuator/health" | grep -q '"UP"' ;;
+        website|school-app) fetch "http://localhost:$(port_of "$1")/" | grep -q '<title>Dawnrise' ;;
+    esac
+}
+
+# ---- Helpers -----------------------------------------------------------------
+say() { printf '%s\n' "$*"; }
+stop_with() { printf '\n%s\n' "$*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+fetch() { curl --noproxy localhost -fsS --max-time 4 "$1" 2>/dev/null; }
+port_busy() { [ -n "$(lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null)" ]; }
+log_of() { echo "$state_dir/$1.log"; }
+
+# A process number can be reused after a restart, so its start time is kept too.
+started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; }
+
+# Prints the process group of something this command started, if it still runs.
+group_of() {
+    local pid="" since=""
+    [ -f "$state_dir/$1.pid" ] || return 1
+    { read -r pid; read -r since; } < "$state_dir/$1.pid"
+    [ -n "$pid" ] && [ -n "$since" ] || return 1
+    [ "$(started_at "$pid" | xargs)" = "$since" ] || return 1
+    echo "$pid"
+}
+
+java_major() {
+    [ -x "$1/bin/java" ] || return 1
+    "$1/bin/java" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1
+}
+
+find_java() {
+    local home
+    for home in "${JAVA_HOME:-}" "$(/usr/libexec/java_home -v 21 2>/dev/null)" \
+                /opt/homebrew/opt/openjdk@21 /usr/local/opt/openjdk@21 \
+                /usr/lib/jvm/java-21-openjdk*; do
+        if [ -n "$home" ] && [ "$(java_major "$home")" = 21 ]; then
+            export JAVA_HOME="$home"
+            return 0
+        fi
+    done
+    return 1
+}
+
+node_is_new_enough() {
+    have node && node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>=24||(a===22&&b>=13)?0:1)'
+}
+
+check_tools() {
+    local name missing="" brew_names=""
+    # Homebrew does not put these on the PATH by itself.
+    for name in /opt/homebrew/bin /usr/local/bin; do
+        case ":$PATH:" in *":$name:"*) ;; *) [ -d "$name" ] && PATH="$PATH:$name" ;; esac
+    done
+    if ! have psql || ! have pg_isready; then
+        for name in /usr/local/opt/libpq/bin /opt/homebrew/opt/libpq/bin \
+                    /usr/local/opt/postgresql@*/bin /opt/homebrew/opt/postgresql@*/bin \
+                    /Applications/Postgres.app/Contents/Versions/latest/bin; do
+            [ -d "$name" ] && PATH="$name:$PATH"
+        done
+    fi
+    export PATH
+
+    find_java || { missing="$missing
+  - Java 21"; brew_names="$brew_names openjdk@21"; }
+    node_is_new_enough || { missing="$missing
+  - Node.js 24, or 22.13 and later"; brew_names="$brew_names node"; }
+    have psql && have pg_isready || { missing="$missing
+  - PostgreSQL"; brew_names="$brew_names postgresql@16"; }
+    for name in lsof curl openssl; do
+        have "$name" || missing="$missing
+  - $name"
+    done
+    [ -z "$missing" ] && return
+    if [ "$(uname)" = Darwin ] && [ -n "$brew_names" ]; then
+        stop_with "This computer still needs:$missing
+
+Install with Homebrew (https://brew.sh), then run dawnrise start again:
+  brew install$brew_names"
+    fi
+    stop_with "This computer still needs:$missing"
+}
+
+# Folder names differ between computers, so each app is recognised by its port.
+find_app() {
+    local port=$1 parent folder
+    parent=$(dirname "$backend_dir")
+    for folder in "$parent" "$parent"/* "$parent"/*/*; do
+        [ -f "$folder/package.json" ] && [ -f "$folder/vite.config.ts" ] || continue
+        if grep -Eq "port: *$port([^0-9]|\$)" "$folder/vite.config.ts" && grep -q '"name": "dawnrise-web"' "$folder/package.json"; then
+            echo "$folder"
+            return 0
+        fi
+    done
+    return 1
+}
+
+find_apps() {
+    local where
+    where="Keep it in the same folder as the backend ($(dirname "$backend_dir")), or say where it is"
+    website_dir=${DAWNRISE_WEBSITE_DIR:-$(find_app 5173)}
+    [ -f "$website_dir/package.json" ] || stop_with "The website (dawnrise-web) was not found.
+$where:
+  export DAWNRISE_WEBSITE_DIR=/path/to/dawnrise-web"
+    school_app_dir=${DAWNRISE_SCHOOL_APP_DIR:-$(find_app 5174)}
+    [ -f "$school_app_dir/package.json" ] || stop_with "The school app (dawnrise-frontend) was not found.
+$where:
+  export DAWNRISE_SCHOOL_APP_DIR=/path/to/dawnrise-frontend/Dawnrise-Web"
+    # Shown so that an old copy of a project cannot be started unnoticed.
+    say "Backend:    $backend_dir"
+    say "Website:    $website_dir"
+    say "School app: $school_app_dir"
+}
+
+# ---- First-time preparation --------------------------------------------------
+prepare_settings() {
+    local line
+    [ -f "$settings" ] && return
+    say "Creating local settings with new random passwords..."
+    (
+        umask 077
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+                *_PASSWORD=replace-with-*|*_API_KEY=replace-with-*) line="${line%%=*}=$(openssl rand -hex 32)" ;;
+            esac
+            printf '%s\n' "$line"
+        done < "$settings.example" > "$settings.new" && mv "$settings.new" "$settings"
+    ) || stop_with "Could not write $settings"
+}
+
+prepare_keys() {
+    local keys name folder
+    keys="$backend_dir/services/identity-service/src/main/resources/keys"
+    if [ ! -f "$keys/private.pem" ]; then
+        # Never replace half of an existing pair.
+        [ ! -f "$keys/public.pem" ] || stop_with "$keys has public.pem but no private.pem. Restore private.pem, or delete public.pem to get a new pair."
+        say "Creating the keys that sign-in uses..."
+        mkdir -p "$keys"
+        ( umask 077; openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$keys/private.pem" 2>/dev/null ) ||
+            stop_with "Could not create the sign-in keys."
+    fi
+    [ -f "$keys/public.pem" ] || openssl pkey -in "$keys/private.pem" -pubout -out "$keys/public.pem" ||
+        stop_with "Could not read $keys/private.pem"
+    for name in school-service academic-service; do
+        folder="$backend_dir/services/$name/src/main/resources/keys"
+        [ -f "$folder/public.pem" ] || { mkdir -p "$folder" && cp "$keys/public.pem" "$folder/public.pem"; } ||
+            stop_with "Could not write $folder/public.pem"
+    done
+}
+
+postgres_answers() { pg_isready -q -h localhost -p 5432; }
+
+start_postgres() {
+    local formulas=""
+    postgres_answers && return
+    say "Starting PostgreSQL..."
+    if have brew; then
+        formulas=$(brew list --formula 2>/dev/null | grep -E '^postgresql(@[0-9]+)?$')
+        if [ "$(printf '%s\n' "$formulas" | grep -c .)" -gt 1 ]; then
+            stop_with "Several PostgreSQL versions are installed, and choosing the wrong one would show empty data.
+Start the one you use, then run dawnrise start again:
+$(printf '%s\n' "$formulas" | sed 's/^/  brew services start /')"
+        fi
+        [ -n "$formulas" ] && brew services run "$formulas" >/dev/null
+    fi
+    if [ -z "$formulas" ] && [ -d /Applications/Postgres.app ]; then
+        open -a Postgres
+    fi
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        postgres_answers && return
+        sleep 1
+    done
+    stop_with "PostgreSQL is not running on this computer. Start it, then run dawnrise start again."
+}
+
+# As the PostgreSQL administrator: your own account on a Mac, or "postgres".
+admin_psql() {
+    if psql -X -q -w -h localhost -p 5432 -d postgres -c 'SELECT 1' >/dev/null 2>&1; then
+        psql -X -q -w -h localhost -p 5432 -d postgres "$@"
+    else
+        psql -X -q -w -h localhost -p 5432 -d postgres -U postgres "$@"
+    fi
+}
+
+# opens <database> <login> <password>
+opens() {
+    PGPASSWORD=$3 psql -X -q -w -h localhost -p 5432 -U "$2" -d "$1" -c 'SELECT 1' >/dev/null 2>&1
+}
+
+# Creates what is missing. Existing logins and databases are never changed.
+prepare_database() {
+    local db=$1 owner=$2 password=$3 has_login has_db
+    opens "$db" "$owner" "$password" && return
+    has_login=$(admin_psql -At -c "SELECT count(*) FROM pg_roles WHERE rolname='$owner'" 2>/dev/null) &&
+        has_db=$(admin_psql -At -c "SELECT count(*) FROM pg_database WHERE datname='$db'" 2>/dev/null) ||
+        stop_with "The database $db could not be opened, and PostgreSQL did not allow this command to create it.
+If it already exists, put its password in $settings
+Otherwise run this once with your PostgreSQL administrator:
+  PGUSER=name PGPASSWORD=password dawnrise start"
+    if [ "$has_login" = 1 ] && { [ "$has_db" = 1 ] || ! opens postgres "$owner" "$password"; }; then
+        stop_with "The database login $owner already exists, but the password in $settings does not open it. Put the right password there."
+    fi
+    say "Creating the database $db..."
+    if [ "$has_login" = 0 ]; then
+        # Through standard input, so the password never shows in the process list.
+        printf "CREATE ROLE %s LOGIN PASSWORD '%s';\n" "$owner" "$(printf %s "$password" | sed "s/'/''/g")" |
+            admin_psql -v ON_ERROR_STOP=1 -f - || stop_with "Could not create the database login $owner."
+    fi
+    if [ "$has_db" = 0 ]; then
+        admin_psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db OWNER $owner" ||
+            stop_with "Could not create the database $db."
+    fi
+}
+
+prepare_databases() {
+    (
+        set -a
+        # shellcheck disable=SC1090
+        . "$settings" || exit 1
+        set +a
+        if [ -n "${IDENTITY_DB_URL:-}${SCHOOL_SERVICE_DB_URL:-}${ACADEMIC_SERVICE_DB_URL:-}${IDENTITY_DB_USERNAME:-}${SCHOOL_SERVICE_DB_USERNAME:-}${ACADEMIC_SERVICE_DB_USERNAME:-}" ]; then
+            say "Using the databases named in .env.shared.local."
+            exit 0
+        fi
+        start_postgres
+        prepare_database identity_service_db identity_service_user "${IDENTITY_DB_PASSWORD:-}"
+        prepare_database school_service_db school_service_user "${SCHOOL_SERVICE_DB_PASSWORD:-}"
+        prepare_database academic_service_db academic_service_user "${ACADEMIC_SERVICE_DB_PASSWORD:-}"
+    ) || exit 1
+}
+
+# One at a time, because the first build downloads into a folder they all share.
+prepare_service() {
+    local folder="$backend_dir/services/$1" stamp="$state_dir/$1.built"
+    [ -d "$folder/target/classes" ] && [ -f "$stamp" ] && [ ! "$folder/pom.xml" -nt "$stamp" ] && return
+    say "Preparing $1 (the first time can take a few minutes)..."
+    ( cd "$folder" && ./mvnw -B -q -DskipTests test-compile ) > "$(log_of "$1")" 2>&1 || {
+        show_log "$1"
+        stop_with "$1 could not be built."
+    }
+    touch "$stamp"
+}
+
+prepare_app() {
+    local folder=$1 installed="$1/node_modules/.package-lock.json"
+    [ -f "$installed" ] && [ ! "$folder/package-lock.json" -nt "$installed" ] && return
+    say "Installing packages for $2..."
+    ( cd "$folder" && npm ci --no-audit --no-fund ) > "$(log_of "$2")" 2>&1 || {
+        show_log "$2"
+        stop_with "The packages could not be installed."
+    }
+    touch "$installed"
+}
+
+# ---- Commands ----------------------------------------------------------------
+show_log() {
+    printf '\nLast lines of %s:\n' "$(log_of "$1")" >&2
+    tail -n 25 "$(log_of "$1")" | sed 's/^/  | /' >&2
+}
+
+launch() {
+    local pid
+    set -m # gives the background job its own process group, so stop reaches all of it
+    ( trap '' HUP; run "$1" ) < /dev/null > "$(log_of "$1")" 2>&1 &
+    pid=$!
+    set +m
+    disown "$pid" 2>/dev/null
+    { echo "$pid"; started_at "$pid" | xargs; } > "$state_dir/$1.pid"
+}
+
+start() {
+    local name to_start="" waiting still failed="" began
+    check_tools
+    find_apps
+    mkdir -p "$state_dir" || exit 1
+
+    # Look for problems before starting anything.
+    for name in $all; do
+        if group_of "$name" >/dev/null; then
+            continue
+        elif is_ready "$name"; then
+            say "$(label_of "$name") is already running, so it is left as it is."
+        elif port_busy "$(port_of "$name")"; then
+            stop_with "$(label_of "$name") needs port $(port_of "$name"), but another program is using it:
+$(lsof -nP -iTCP:"$(port_of "$name")" -sTCP:LISTEN | sed 's/^/  /')
+Close that program, then run dawnrise start again."
+        else
+            to_start="$to_start $name"
+        fi
+    done
+
+    if [ -n "$to_start" ]; then
+        prepare_settings
+        prepare_keys
+        prepare_databases
+        for name in $to_start; do
+            case "$name" in
+                *-service) prepare_service "$name" ;;
+                website) prepare_app "$website_dir" website ;;
+                school-app) prepare_app "$school_app_dir" school-app ;;
+            esac
+        done
+        # Optional: catches activation and password emails on this computer.
+        if have mailpit && ! port_busy 1025 && ! port_busy 8025; then launch mail; fi
+        say "Starting Dawnrise..."
+        for name in $to_start; do launch "$name"; done
+    fi
+
+    trap 'printf "\nStill starting in the background. Use dawnrise status to check, or dawnrise stop.\n"; exit 130' INT
+    waiting=$all
+    began=$SECONDS
+    while [ -n "$waiting" ]; do
+        still=""
+        for name in $waiting; do
+            if is_ready "$name"; then
+                printf '  ready   %s\n' "$(label_of "$name")"
+            elif ! group_of "$name" >/dev/null || [ $((SECONDS - began)) -ge "$start_timeout" ]; then
+                printf '  FAILED  %s\n' "$(label_of "$name")"
+                failed="$failed $name"
+            else
+                still="$still $name"
+            fi
+        done
+        waiting=$still
+        [ -z "$waiting" ] || sleep 1
+    done
+    trap - INT
+
+    if [ -n "$failed" ]; then
+        for name in $failed; do show_log "$name"; done
+        stop_with "Dawnrise did not start completely. Anything marked ready is still running.
+Fix the problem and run dawnrise start again, or run dawnrise stop."
+    fi
+    say ""
+    say "Dawnrise is running."
+    say "  School app   http://localhost:5174"
+    say "  Website      http://localhost:5173"
+    if group_of mail >/dev/null; then say "  Test mailbox http://localhost:8025"; fi
+    say ""
+    say "You can close this window. To stop everything: dawnrise stop"
+}
+
+stop_all() {
+    local name group groups="" still
+    for name in $all mail; do
+        if group=$(group_of "$name"); then
+            kill -TERM -- "-$group" 2>/dev/null
+            groups="$groups $group"
+        fi
+    done
+    [ -n "$groups" ] || { say "Nothing started by this command is running."; return; }
+    say "Stopping Dawnrise..."
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+        still=""
+        for group in $groups; do kill -0 -- "-$group" 2>/dev/null && still="$still $group"; done
+        groups=$still
+        [ -n "$groups" ] || break
+        sleep 1
+    done
+    for group in $groups; do kill -KILL -- "-$group" 2>/dev/null; done
+    for name in $all mail; do rm -f "${state_dir:?}/$name.pid"; done
+    say "Stopped. PostgreSQL is left running, and your data is kept."
+}
+
+status() {
+    local name word result=0
+    for name in $all; do
+        if is_ready "$name"; then word="running"
+        elif group_of "$name" >/dev/null; then word="starting"; result=1
+        else word="stopped"; result=1
+        fi
+        printf '  %-9s %-21s http://localhost:%s\n' "$word" "$(label_of "$name")" "$(port_of "$name")"
+    done
+    return $result
+}
+
+logs() {
+    local file
+    case " $all mail " in
+        *" ${1:-none} "*) ;;
+        *) stop_with "Choose one: dawnrise logs <name>
+Names: $all" ;;
+    esac
+    file=$(log_of "$1")
+    [ -f "$file" ] || stop_with "There is no log for $1 yet."
+    exec tail -n 100 -f "$file"
+}
+
+install_command() {
+    local folder chosen="" profile
+    for folder in /opt/homebrew/bin /usr/local/bin "$HOME/.local/bin" "$HOME/bin"; do
+        case ":$PATH:" in *":$folder:"*) [ -d "$folder" ] && [ -w "$folder" ] && { chosen=$folder; break; } ;; esac
+    done
+    folder=${chosen:-$HOME/.local/bin}
+    mkdir -p "$folder" || exit 1
+    if [ -e "$folder/dawnrise" ] && [ ! -L "$folder/dawnrise" ]; then
+        stop_with "$folder/dawnrise already exists and is not a link, so it was left alone."
+    fi
+    ln -sfn "$scripts_dir/dawnrise" "$folder/dawnrise" || exit 1
+    if [ -z "$chosen" ]; then
+        case "${SHELL:-}" in */bash) profile="$HOME/.bash_profile" ;; *) profile="$HOME/.zshrc" ;; esac
+        # shellcheck disable=SC2016
+        grep -qs '# Dawnrise command' "$profile" ||
+            printf '\nexport PATH="$HOME/.local/bin:$PATH" # Dawnrise command\n' >> "$profile"
+        say "Added $folder to your PATH in $profile. Open a new Terminal window first."
+    fi
+    say "Done. From any folder you can now type: dawnrise start"
+}
+
+usage() {
+    say "Usage: dawnrise <command>
+
+  start     start the database, the three services, the website and the school app
+  stop      stop them again (the database keeps running)
+  restart   stop, then start
+  status    show what is running
+  logs      follow the output of one of them, for example: dawnrise logs school-app
+  demo      load the two demo schools, so there is something to sign in to
+  install   make the dawnrise command work from any folder (once per computer)"
+}
+
+case "${1:-}" in
+    start) start ;;
+    stop) stop_all ;;
+    restart) stop_all && start ;;
+    status) status ;;
+    logs) logs "${2:-}" ;;
+    demo) check_tools; exec "$backend_dir/demo/demo-schools.sh" load ;;
+    install) install_command ;;
+    ""|help|-h|--help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac
