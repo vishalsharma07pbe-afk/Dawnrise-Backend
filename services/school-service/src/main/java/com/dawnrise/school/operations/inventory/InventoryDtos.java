@@ -15,7 +15,7 @@ public final class InventoryDtos {
     private InventoryDtos() {}
 
     public record ItemInput(@NotBlank @Size(max = 160) String name,
-                            @NotNull @Pattern(regexp = "LABORATORY|SPORTS|STATIONERY|IT|LIBRARY|FURNITURE|MAINTENANCE|OTHER")
+                            @NotNull @Pattern(regexp = "LABORATORY|SPORTS|STATIONERY|IT|LIBRARY|FURNITURE|MAINTENANCE|MUSIC|CLEANING|OTHER")
                             String category, @NotBlank @Size(max = 120) String location, @NotBlank @Size(max = 24) String unit,
                             @Min(0) @Max(1000000) int minimumQuantity, Long expectedVersion) {}
 

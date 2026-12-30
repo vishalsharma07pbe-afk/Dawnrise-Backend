@@ -39,6 +39,7 @@ public class InternalPeopleDirectoryController {
                 .addValue("limit", request.limit());
         String kind = switch (request.kind()) {
             case STUDENT -> "EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND r.role='STUDENT')";
+            case TEACHER -> "EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND r.role='TEACHER')";
             case STAFF -> "EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id=u.id AND r.role NOT IN ('STUDENT','PARENT'))";
         };
         String ids = "";
@@ -57,7 +58,7 @@ public class InternalPeopleDirectoryController {
                         rs.getString("username")));
     }
 
-    public enum Kind { STUDENT, STAFF }
+    public enum Kind { STUDENT, STAFF, TEACHER }
 
     public record SearchRequest(@NotNull Kind kind, @Size(max = 120) String query,
                                 @Size(max = 5000) Set<Long> userIds, @Min(1) @Max(5000) int limit) {}

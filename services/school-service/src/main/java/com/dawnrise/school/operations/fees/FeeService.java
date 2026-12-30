@@ -109,7 +109,7 @@ public class FeeService {
         if (single) {
             students = List.of(people.requireStudent(org, input.studentUserId()));
         } else {
-            classLabel = people.classGroups(org, actor.userId()).stream()
+            classLabel = people.classGroups(org, actor.userId(), true).stream()
                     .filter(item -> item.type().equals(input.groupType()) && item.id() == input.groupId())
                     .map(PeopleDirectory.ClassGroup::label).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Choose a class from the active academic year"));

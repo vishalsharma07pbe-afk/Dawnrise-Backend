@@ -28,10 +28,10 @@ public class PeopleDirectory {
         this.communication = communication;
     }
 
-    public enum Kind { STUDENT, STAFF }
+    public enum Kind { STUDENT, STAFF, TEACHER }
 
     public List<Person> search(long organizationId, Kind kind, String query) {
-        return find(organizationId, new SearchRequest(kind, query, null, 20));
+        return find(organizationId, new SearchRequest(kind, query, null, 50));
     }
 
     public Person requireStudent(long organizationId, long userId) {
@@ -48,16 +48,21 @@ public class PeopleDirectory {
         return students.isEmpty() ? requireStaff(organizationId, userId) : students.getFirst();
     }
 
-    public List<ClassGroup> classGroups(long organizationId, long actorUserId) {
-        return communication.academicGroups(organizationId, actorUserId, true).stream()
+    public List<ClassGroup> classGroups(long organizationId, long actorUserId, boolean schoolWide) {
+        return communication.academicGroups(organizationId, actorUserId, schoolWide).stream()
                 .filter(group -> group.type().equals("GRADE") || group.type().equals("SECTION"))
                 .map(group -> new ClassGroup(group.type(), group.id(), group.label())).toList();
     }
 
     public List<Person> studentsInGroup(long organizationId, long actorUserId, String type, long id) {
+        return studentsInGroup(organizationId, actorUserId, true, type, id);
+    }
+
+    /** Without school-wide access only the groups this person teaches can be read. */
+    public List<Person> studentsInGroup(long organizationId, long actorUserId, boolean schoolWide, String type, long id) {
         Set<Long> ids;
         try {
-            ids = communication.academicAudience(organizationId, actorUserId, true, type, id);
+            ids = communication.academicAudience(organizationId, actorUserId, schoolWide, type, id);
         } catch (HttpClientErrorException.BadRequest exception) {
             throw new IllegalArgumentException("This class has no enrolled students in the active academic year");
         }
@@ -66,6 +71,12 @@ public class PeopleDirectory {
         }
         return ids.isEmpty() ? List.of()
                 : find(organizationId, new SearchRequest(Kind.STUDENT, null, ids, MAX_GROUP_SIZE));
+    }
+
+    public void requireTaughtStudent(OperationsActor actor, long studentUserId) {
+        if (!communication.scopeStudents(actor.organizationId(), actor.userId(), false).contains(studentUserId)) {
+            throw new IllegalArgumentException("Choose a student from a class you teach");
+        }
     }
 
     /** Allows the student themselves, or a guardian with an active link. Others see "not found". */

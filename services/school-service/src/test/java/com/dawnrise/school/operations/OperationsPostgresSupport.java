@@ -5,12 +5,15 @@ import com.dawnrise.school.operations.common.OperationsActor;
 import com.dawnrise.school.operations.common.OperationsSupport;
 import com.dawnrise.school.operations.common.PeopleDirectory;
 import com.dawnrise.school.operations.common.PeopleDirectory.Person;
+import com.dawnrise.school.operations.departments.DepartmentService;
 import com.dawnrise.school.operations.fees.FeeService;
 import com.dawnrise.school.operations.hostel.HostelService;
 import com.dawnrise.school.operations.inventory.InventoryService;
 import com.dawnrise.school.operations.library.LibraryService;
 import com.dawnrise.school.operations.payroll.PayrollService;
+import com.dawnrise.school.operations.students.StudentRecordService;
 import com.dawnrise.school.operations.transport.TransportService;
+import com.dawnrise.school.operations.visitors.VisitorService;
 import com.dawnrise.school.school.exception.ResourceNotFoundException;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
@@ -106,7 +109,8 @@ abstract class OperationsPostgresSupport {
     // Not a @Configuration, so the application context test does not pick it up.
     @EnableTransactionManagement
     @Import({OperationsSupport.class, FeeService.class, AdmissionService.class, PayrollService.class,
-            TransportService.class, HostelService.class, LibraryService.class, InventoryService.class})
+            TransportService.class, HostelService.class, LibraryService.class, InventoryService.class,
+            DepartmentService.class, StudentRecordService.class, VisitorService.class})
     static class Config {
         @Bean DataSource dataSource() {
             var source = new DriverManagerDataSource(System.getenv("SCHOOL_NOTIFICATION_TEST_DATABASE_URL"),

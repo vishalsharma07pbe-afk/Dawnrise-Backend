@@ -34,7 +34,7 @@ class FeePostgresTest extends OperationsPostgresSupport {
 
     @Test
     void issuingToAClassIsSafeToRepeatAndNumbersEachInvoice() {
-        when(people.classGroups(1, 50)).thenReturn(List.of(new ClassGroup("GRADE", 8, "Grade 8")));
+        when(people.classGroups(1, 50, true)).thenReturn(List.of(new ClassGroup("GRADE", 8, "Grade 8")));
         when(people.studentsInGroup(1, 50, "GRADE", 8)).thenReturn(List.of(new Person(100, "Student 100", "s100"),
                 new Person(101, "Student 101", "s101")));
         IssueInput input = new IssueInput(structure.id(), null, "GRADE", 8L, "Term 1", today.plusDays(10));

@@ -2,6 +2,8 @@ package com.dawnrise.school.operations.common;
 
 import com.dawnrise.school.operations.common.PeopleDirectory.ClassGroup;
 import com.dawnrise.school.operations.common.PeopleDirectory.Person;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,7 +27,7 @@ public class PeopleController {
     }
 
     @GetMapping("/students")
-    @PreAuthorize("hasAnyAuthority('FEE_MANAGE','ADMISSION_MANAGE','TRANSPORT_MANAGE','HOSTEL_MANAGE','LIBRARY_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FEE_MANAGE','ADMISSION_MANAGE','TRANSPORT_MANAGE','HOSTEL_MANAGE','LIBRARY_MANAGE','PEOPLE_DIRECTORY_VIEW')")
     public List<Person> students(@AuthenticationPrincipal Jwt jwt,
                                  @RequestParam(defaultValue = "") @Size(max = 120) String query) {
         return people.search(OperationsActor.from(jwt).organizationId(), PeopleDirectory.Kind.STUDENT, query);
@@ -39,9 +41,29 @@ public class PeopleController {
     }
 
     @GetMapping("/class-groups")
-    @PreAuthorize("hasAuthority('FEE_MANAGE')")
+    @PreAuthorize("hasAnyAuthority('FEE_MANAGE','PEOPLE_DIRECTORY_VIEW','CLASS_DIRECTORY_VIEW')")
     public List<ClassGroup> classGroups(@AuthenticationPrincipal Jwt jwt) {
         OperationsActor actor = OperationsActor.from(jwt);
-        return people.classGroups(actor.organizationId(), actor.userId());
+        return people.classGroups(actor.organizationId(), actor.userId(), schoolWide(actor));
+    }
+
+    @GetMapping("/teachers")
+    @PreAuthorize("hasAuthority('PEOPLE_DIRECTORY_VIEW')")
+    public List<Person> teachers(@AuthenticationPrincipal Jwt jwt,
+                                 @RequestParam(defaultValue = "") @Size(max = 120) String query) {
+        return people.search(OperationsActor.from(jwt).organizationId(), PeopleDirectory.Kind.TEACHER, query);
+    }
+
+    @GetMapping("/class-students")
+    @PreAuthorize("hasAnyAuthority('PEOPLE_DIRECTORY_VIEW','CLASS_DIRECTORY_VIEW')")
+    public List<Person> classStudents(@AuthenticationPrincipal Jwt jwt,
+                                      @RequestParam @Pattern(regexp = "GRADE|SECTION") String type,
+                                      @RequestParam @Positive long id) {
+        OperationsActor actor = OperationsActor.from(jwt);
+        return people.studentsInGroup(actor.organizationId(), actor.userId(), schoolWide(actor), type, id);
+    }
+
+    private static boolean schoolWide(OperationsActor actor) {
+        return actor.can("FEE_MANAGE") || actor.can("PEOPLE_DIRECTORY_VIEW");
     }
 }
