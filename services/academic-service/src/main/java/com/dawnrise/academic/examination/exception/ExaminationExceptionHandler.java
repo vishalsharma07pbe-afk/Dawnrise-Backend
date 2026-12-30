@@ -1,7 +1,6 @@
 package com.dawnrise.academic.examination.exception;
 
 import com.dawnrise.academic.common.exception.ApiErrorResponse;
-import com.dawnrise.academic.examination.controller.ExaminationController;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.time.OffsetDateTime;
 
-@RestControllerAdvice(assignableTypes = ExaminationController.class)
+@RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ExaminationExceptionHandler {
     @ExceptionHandler(InvalidExaminationException.class)

@@ -19,6 +19,7 @@ import com.dawnrise.identity.securityaudit.service.SecurityAuditService;
 import com.dawnrise.identity.user.entity.User;
 import com.dawnrise.identity.user.enums.UserRole;
 import com.dawnrise.identity.user.enums.UserStatus;
+import com.dawnrise.identity.user.policy.UserManagementScope;
 import com.dawnrise.identity.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,7 +61,8 @@ class ProfileChangeRequestServiceImplTest {
                 userRepository,
                 requestMapper,
                 auditService,
-                expirationService
+                expirationService,
+                new UserManagementScope()
         );
     }
 
@@ -370,7 +372,7 @@ class ProfileChangeRequestServiceImplTest {
         user.setUsername(firstName.toLowerCase());
         user.setFirstName(firstName);
         user.setEmail(email);
-        user.setRoles(Set.of(UserRole.TEACHER));
+        user.setRoles(Set.of(id == 10L ? UserRole.HR : UserRole.TEACHER));
         user.setStatus(UserStatus.ACTIVE);
         return user;
     }

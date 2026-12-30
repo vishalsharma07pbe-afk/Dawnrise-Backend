@@ -67,6 +67,7 @@ abstract class OperationsPostgresSupport {
         for (long id = 100; id < 120; id++) {
             Person person = new Person(id, "Student " + id, "s" + id);
             when(people.requireStudent(1, id)).thenReturn(person);
+            when(people.requireStudentOrInvited(1, id)).thenReturn(person);
             when(people.requireMember(1, id)).thenReturn(person);
         }
         for (long id = 200; id < 205; id++) {

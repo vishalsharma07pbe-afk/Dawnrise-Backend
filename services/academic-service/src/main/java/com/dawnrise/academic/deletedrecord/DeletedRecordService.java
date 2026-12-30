@@ -6,6 +6,9 @@ import com.dawnrise.academic.deletedrecord.DeletedRecordDtos.DecisionView;
 import com.dawnrise.academic.deletedrecord.DeletedRecordDtos.DeletedRecordView;
 import com.dawnrise.academic.deletedrecord.DeletedRecordDtos.DeletionRequestInput;
 import com.dawnrise.academic.deletedrecord.DeletedRecordDtos.DeletionRequestView;
+import com.dawnrise.academic.teacherassignment.integration.identity.IdentityTeacherEligibilityClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,10 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Removed records can be put back by a senior person. Erasing one for good needs a
@@ -35,10 +41,15 @@ public class DeletedRecordService {
             "grading_policies", "grading_policy_bands", "scheduled_assessments", "timetable_teacher_availability",
             "learning_tasks", "learning_attachments", "learning_student_progress");
 
-    private final JdbcClient db;
+    private static final Logger log = LoggerFactory.getLogger(DeletedRecordService.class);
+    private static final int IDENTITY_BATCH_LIMIT = 100;
 
-    public DeletedRecordService(JdbcClient db) {
+    private final JdbcClient db;
+    private final IdentityTeacherEligibilityClient identityUsers;
+
+    public DeletedRecordService(JdbcClient db, IdentityTeacherEligibilityClient identityUsers) {
         this.db = db;
+        this.identityUsers = identityUsers;
     }
 
     @Transactional(readOnly = true)
@@ -84,9 +95,29 @@ public class DeletedRecordService {
                 WHERE d.organization_id=:org AND q.status='PENDING' ORDER BY d.decided_at
                 """).param("org", organizationId).query(DecisionRow.class).list().stream()
                 .collect(Collectors.groupingBy(DecisionRow::requestId));
+        Map<Long, String> names = names(organizationId, Stream.concat(
+                rows.stream().flatMap(row -> Stream.of(row.personUserId(), row.deletedByUserId(), row.requestedByUserId())),
+                decisions.values().stream().flatMap(List::stream).map(DecisionRow::approverUserId)));
         return rows.stream().map(row -> new DeletedRecordView(row.id(), row.recordType(), row.title(), row.detail(),
-                row.personUserId(), row.deletedByUserId(), row.deletedAt(),
-                requestView(row, decisions, viewerId, approver))).toList();
+                names.get(row.personUserId()), names.get(row.deletedByUserId()), row.deletedAt(),
+                requestView(row, decisions, names, viewerId, approver))).toList();
+    }
+
+    /** The list stays usable without names when identity-service cannot answer. */
+    private Map<Long, String> names(long organizationId, Stream<Long> userIds) {
+        List<Long> ids = userIds.filter(Objects::nonNull).distinct().sorted().toList();
+        Map<Long, String> names = new HashMap<>();
+        try {
+            for (int start = 0; start < ids.size(); start += IDENTITY_BATCH_LIMIT) {
+                identityUsers.checkBatch(organizationId, ids.subList(start, Math.min(start + IDENTITY_BATCH_LIMIT, ids.size())))
+                        .results().stream()
+                        .filter(user -> Objects.equals(user.organizationId(), organizationId) && user.displayName() != null)
+                        .forEach(user -> names.put(user.userId(), user.displayName()));
+            }
+        } catch (RuntimeException exception) {
+            log.warn("Names could not be resolved for organization {}", organizationId, exception);
+        }
+        return names;
     }
 
     public void restore(long organizationId, long actorId, long recordId) {
@@ -235,16 +266,17 @@ public class DeletedRecordService {
     }
 
     private static DeletionRequestView requestView(Row row, Map<Long, List<DecisionRow>> decisions,
-                                                   long viewerId, boolean approver) {
+                                                   Map<Long, String> names, long viewerId, boolean approver) {
         if (row.requestId() == null) {
             return null;
         }
         List<DecisionRow> made = decisions.getOrDefault(row.requestId(), List.of());
         boolean mine = row.requestedByUserId() == viewerId;
-        return new DeletionRequestView(row.requestId(), row.reason(), row.requestedByUserId(), row.requestCreatedAt(),
+        return new DeletionRequestView(row.requestId(), row.reason(), row.requestedByUserId(),
+                names.get(row.requestedByUserId()), row.requestCreatedAt(),
                 APPROVALS_REQUIRED,
-                made.stream().map(item -> new DecisionView(item.approverUserId(), item.decision(), item.comment(),
-                        item.decidedAt())).toList(),
+                made.stream().map(item -> new DecisionView(item.approverUserId(), names.get(item.approverUserId()),
+                        item.decision(), item.comment(), item.decidedAt())).toList(),
                 approver && !mine && made.stream().noneMatch(item -> item.approverUserId() == viewerId), mine);
     }
 

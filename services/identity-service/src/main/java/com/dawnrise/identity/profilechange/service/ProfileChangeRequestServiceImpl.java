@@ -16,6 +16,7 @@ import com.dawnrise.identity.profilechange.mapper.ProfileChangeRequestMapper;
 import com.dawnrise.identity.profilechange.repository.ProfileChangeRequestRepository;
 import com.dawnrise.identity.user.entity.User;
 import com.dawnrise.identity.user.enums.UserStatus;
+import com.dawnrise.identity.user.policy.UserManagementScope;
 import com.dawnrise.identity.user.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -49,19 +50,22 @@ public class ProfileChangeRequestServiceImpl
     private final ProfileChangeRequestMapper requestMapper;
     private final SecurityAuditService auditService;
     private final ProfileChangeExpirationService expirationService;
+    private final UserManagementScope managementScope;
 
     public ProfileChangeRequestServiceImpl(
             ProfileChangeRequestRepository requestRepository,
             UserRepository userRepository,
             ProfileChangeRequestMapper requestMapper,
             SecurityAuditService auditService,
-            ProfileChangeExpirationService expirationService
+            ProfileChangeExpirationService expirationService,
+            UserManagementScope managementScope
     ) {
         this.requestRepository = requestRepository;
         this.userRepository = userRepository;
         this.requestMapper = requestMapper;
         this.auditService = auditService;
         this.expirationService = expirationService;
+        this.managementScope = managementScope;
     }
 
     @Override
@@ -90,6 +94,12 @@ public class ProfileChangeRequestServiceImpl
         if (requester.getStatus() != UserStatus.ACTIVE) {
             throw new ProfileChangeNotAllowedException(
                     "Only an active user can request profile changes"
+            );
+        }
+
+        if (!managementScope.canView(requester.getRoles(), targetUser.getRoles())) {
+            throw new ProfileChangeNotAllowedException(
+                    "This account is managed by another office"
             );
         }
 
