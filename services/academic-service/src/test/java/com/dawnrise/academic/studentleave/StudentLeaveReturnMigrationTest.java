@@ -62,7 +62,7 @@ class StudentLeaveReturnMigrationTest {
         Flyway.configure().dataSource(jdbcUrl, "postgres", "")
                 .locations("filesystem:src/main/resources/db/migration").target("38").load().migrate();
         Flyway.configure().dataSource(jdbcUrl, "postgres", "")
-                .locations("filesystem:src/main/resources/db/migration").load().migrate();
+                .locations("filesystem:src/main/resources/db/migration").target("39").load().migrate();
 
         try (var connection = DriverManager.getConnection(jdbcUrl, "postgres", "");
              var statement = connection.createStatement()) {

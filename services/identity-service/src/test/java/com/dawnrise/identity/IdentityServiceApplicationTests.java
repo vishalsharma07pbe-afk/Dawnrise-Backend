@@ -13,6 +13,7 @@ import com.dawnrise.identity.platform.auth.activation.repository.PlatformUserAct
 import com.dawnrise.identity.platform.auth.refreshtoken.repository.PlatformRefreshTokenRepository;
 import com.dawnrise.identity.platform.auth.passwordreset.repository.PlatformUserPasswordResetTokenRepository;
 import com.dawnrise.identity.platform.permission.repository.PlatformRolePermissionRepository;
+import com.dawnrise.identity.platform.user.repository.PlatformEmployeeProfileRepository;
 import com.dawnrise.identity.platform.user.repository.PlatformUserRepository;
 import com.dawnrise.identity.profilechange.repository.ProfileChangeRequestRepository;
 import com.dawnrise.identity.roleapproval.repository.RoleAssignmentApprovalRepository;
@@ -76,6 +77,8 @@ class IdentityServiceApplicationTests {
             organizationProvisioningRequestRepository;
     @MockitoBean
     private PlatformUserRepository platformUserRepository;
+    @MockitoBean
+    private PlatformEmployeeProfileRepository platformEmployeeProfileRepository;
     @MockitoBean
     private PlatformUserActivationTokenRepository
             platformUserActivationTokenRepository;

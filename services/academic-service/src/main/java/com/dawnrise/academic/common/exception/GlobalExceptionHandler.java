@@ -626,13 +626,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<ApiErrorResponse> handleImportFileTooLarge(
+    public ResponseEntity<ApiErrorResponse> handleUploadTooLarge(
             MaxUploadSizeExceededException exception,
             HttpServletRequest request
     ) {
         return response(
                 HttpStatus.PAYLOAD_TOO_LARGE,
-                "Attendance import file exceeds the configured size limit",
+                "The uploaded file is too large",
                 request,
                 null
         );

@@ -176,6 +176,11 @@ contents are environment assignments, not Spring property keys. The shell
 launcher is preferred because it validates the variables and supplies the same
 shared credentials to every service.
 
+## Automated checks and hosting
+
+Every pull request tests the three services, including the PostgreSQL tests, and starts
+the container stack. [deploy/README.md](deploy/README.md) describes hosting.
+
 ## Database Migrations
 
 Identity-service uses Flyway. Applied migrations must not be edited after release. New schema work should use the next versioned migration.

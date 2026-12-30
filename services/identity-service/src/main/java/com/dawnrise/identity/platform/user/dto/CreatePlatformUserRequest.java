@@ -1,6 +1,7 @@
 package com.dawnrise.identity.platform.user.dto;
 
 import com.dawnrise.identity.platform.user.enums.PlatformRole;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -60,6 +61,10 @@ public class CreatePlatformUserRequest {
     @NotEmpty(message = "At least one platform role is required")
     private Set<PlatformRole> roles = new HashSet<>();
 
+    /** Employment details; optional so identity-only accounts stay possible. */
+    @Valid
+    private PlatformEmploymentRequest employment;
+
     public CreatePlatformUserRequest() {
     }
 
@@ -109,6 +114,14 @@ public class CreatePlatformUserRequest {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public PlatformEmploymentRequest getEmployment() {
+        return employment;
+    }
+
+    public void setEmployment(PlatformEmploymentRequest employment) {
+        this.employment = employment;
     }
 
     public Set<PlatformRole> getRoles() {

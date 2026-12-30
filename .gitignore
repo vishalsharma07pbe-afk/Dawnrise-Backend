@@ -37,3 +37,6 @@ logs/
 
 services/identity-service/src/main/resources/keys/private.pem
 services/identity-service/src/main/resources/keys/public.pem
+
+# Deployment secrets
+deploy/secrets/
