@@ -26,6 +26,8 @@ public class VoiceProperties implements InitializingBean {
     private String model = "qwen2.5:7b";
     private Duration timeout = Duration.ofSeconds(8);
     private OnlineSpeech onlineSpeech = OnlineSpeech.TAP;
+    private boolean generalQuestions = true;
+    private String officeHolders = "";
     private int requestsPerMinute = 30;
     private int concurrentRequests = 4;
 
@@ -41,6 +43,11 @@ public class VoiceProperties implements InitializingBean {
 
     public boolean hasModel() {
         return modelUrl != null && !modelUrl.isBlank();
+    }
+
+    /** General knowledge questions are answered only by the platform's own model, so without one there are none. */
+    public boolean hasAnswers() {
+        return hasModel() && generalQuestions;
     }
 
     static void requireOwnNetwork(String url) {
@@ -104,6 +111,23 @@ public class VoiceProperties implements InitializingBean {
 
     public void setOnlineSpeech(OnlineSpeech onlineSpeech) {
         this.onlineSpeech = onlineSpeech;
+    }
+
+    public boolean isGeneralQuestions() {
+        return generalQuestions;
+    }
+
+    public void setGeneralQuestions(boolean generalQuestions) {
+        this.generalQuestions = generalQuestions;
+    }
+
+    /** "President of India: name; Prime Minister of India: name". Kept by people, because the model has no news. */
+    public String getOfficeHolders() {
+        return officeHolders;
+    }
+
+    public void setOfficeHolders(String officeHolders) {
+        this.officeHolders = officeHolders;
     }
 
     public int getRequestsPerMinute() {

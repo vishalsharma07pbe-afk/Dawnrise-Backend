@@ -1,6 +1,8 @@
 package com.dawnrise.school.voice;
 
 import com.dawnrise.school.operations.common.OperationsActor;
+import com.dawnrise.school.voice.VoiceModels.Answer;
+import com.dawnrise.school.voice.VoiceModels.Question;
 import com.dawnrise.school.voice.VoiceModels.Sentence;
 import com.dawnrise.school.voice.VoiceModels.Settings;
 import com.dawnrise.school.voice.VoiceModels.Step;
@@ -36,7 +38,7 @@ public class VoiceController {
 
     @GetMapping("/settings")
     public Settings settings() {
-        return new Settings(properties.hasModel(), properties.getOnlineSpeech());
+        return new Settings(properties.hasModel(), properties.hasAnswers(), properties.getOnlineSpeech());
     }
 
     /** 204 when the model cannot answer now. */
@@ -45,6 +47,14 @@ public class VoiceController {
         List<String> roles = jwt.getClaimAsStringList("roles");
         return service.understand(OperationsActor.from(jwt).userId(), roles == null ? List.of() : roles, sentence)
                 .map(step -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(step))
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    /** A general knowledge question. 204 when it cannot be answered now or the platform has switched this off. */
+    @PostMapping("/answer")
+    public ResponseEntity<Answer> answer(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody Question question) {
+        return service.answer(OperationsActor.from(jwt).userId(), question)
+                .map(answer -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(answer))
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 

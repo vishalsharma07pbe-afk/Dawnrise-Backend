@@ -39,6 +39,20 @@ public final class VoiceModels {
         }
     }
 
-    public record Settings(boolean understands, VoiceProperties.OnlineSpeech onlineSpeech) {
+    /** A general knowledge question: only what was said, with nothing from the screen. */
+    public record Question(@NotBlank @Size(max = 200) String said) {
+    }
+
+    /** What kind of answer it is. The app words everything except FACT and CHANGES itself. */
+    public enum AnswerKind {
+        FACT, /** True when the model learned it, and may have changed since. */ CHANGES,
+        /** Needs today's news, weather or scores. */ LIVE, /** Wants its school work done. */ HOMEWORK,
+        /** Not for children. */ UNSUITABLE, UNSURE
+    }
+
+    public record Answer(AnswerKind kind, String text) {
+    }
+
+    public record Settings(boolean understands, boolean answers, VoiceProperties.OnlineSpeech onlineSpeech) {
     }
 }

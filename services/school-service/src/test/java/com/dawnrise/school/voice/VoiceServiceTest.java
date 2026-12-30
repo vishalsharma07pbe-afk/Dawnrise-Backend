@@ -1,8 +1,11 @@
 package com.dawnrise.school.voice;
 
 import com.dawnrise.school.voice.VoiceModels.Act;
+import com.dawnrise.school.voice.VoiceModels.Answer;
+import com.dawnrise.school.voice.VoiceModels.AnswerKind;
 import com.dawnrise.school.voice.VoiceModels.Item;
 import com.dawnrise.school.voice.VoiceModels.Kind;
+import com.dawnrise.school.voice.VoiceModels.Question;
 import com.dawnrise.school.voice.VoiceModels.Sentence;
 import com.dawnrise.school.voice.VoiceModels.Step;
 import org.junit.jupiter.api.Test;
@@ -19,6 +22,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -39,7 +43,7 @@ class VoiceServiceTest {
     }
 
     private Step stepFor(String answer) {
-        when(model.ask(anyString(), anyString(), any())).thenReturn(answer);
+        when(model.ask(anyString(), anyString(), any(), anyInt())).thenReturn(answer);
         return service().understand(7, List.of("TEACHER"), sentence).orElseThrow();
     }
 
@@ -71,7 +75,7 @@ class VoiceServiceTest {
         ArgumentCaptor<String> system = ArgumentCaptor.captor();
         ArgumentCaptor<String> user = ArgumentCaptor.captor();
         ArgumentCaptor<Map<String, Object>> form = ArgumentCaptor.captor();
-        verify(model).ask(system.capture(), user.capture(), form.capture());
+        verify(model).ask(system.capture(), user.capture(), form.capture(), anyInt());
         assertThat(system.getValue()).contains("The person is a teacher.").doesNotContain("fever");
         assertThat(user.getValue()).contains("Buttons: Send request", "'reason is fever since monday'");
         assertThat(form.getValue().toString()).contains("Private reason", "Balances");
@@ -84,7 +88,7 @@ class VoiceServiceTest {
 
     @Test
     void saysNothingWhenTheModelIsAwayOrNotSetUp() {
-        when(model.ask(anyString(), anyString(), any())).thenThrow(new ResourceAccessException("down"));
+        when(model.ask(anyString(), anyString(), any(), anyInt())).thenThrow(new ResourceAccessException("down"));
         assertThat(service().understand(7, List.of(), sentence)).isEmpty();
         VoiceModelClient unused = mock(VoiceModelClient.class);
         VoiceProperties empty = new VoiceProperties();
@@ -95,14 +99,14 @@ class VoiceServiceTest {
 
     @Test
     void saysNothingWhenTheAnswerCannotBeRead() {
-        when(model.ask(anyString(), anyString(), any())).thenReturn("not json");
+        when(model.ask(anyString(), anyString(), any(), anyInt())).thenReturn("not json");
         assertThat(service().understand(7, List.of(), sentence)).isEmpty();
     }
 
     @Test
     void limitsEachPersonSeparately() {
         properties.setRequestsPerMinute(2);
-        when(model.ask(anyString(), anyString(), any())).thenReturn("{\"act\":\"LIST\",\"name\":\"\",\"value\":\"\"}");
+        when(model.ask(anyString(), anyString(), any(), anyInt())).thenReturn("{\"act\":\"LIST\",\"name\":\"\",\"value\":\"\"}");
         VoiceService service = service();
         service.understand(7, List.of(), sentence);
         service.understand(7, List.of(), sentence);
@@ -119,5 +123,46 @@ class VoiceServiceTest {
         for (String outside : List.of("https://8.8.8.8/v1", "not an address", "http://[2001:4860:4860::8888]:11434")) {
             assertThatThrownBy(() -> VoiceProperties.requireOwnNetwork(outside)).isInstanceOf(IllegalStateException.class);
         }
+    }
+
+    private Answer answerTo(String question, String answer) {
+        when(model.ask(anyString(), anyString(), any(), anyInt())).thenReturn(answer);
+        return service().answer(7, new Question(question)).orElseThrow();
+    }
+
+    @Test
+    void marksAnswersThatCanChangeWhateverTheModelSays() {
+        String fact = "{\"kind\":\"FACT\",\"answer\":\"It is someone.\"}";
+        assertThat(answerTo("what is the population of India", fact).kind()).isEqualTo(AnswerKind.CHANGES);
+        assertThat(answerTo("who was the first prime minister of India", fact).kind()).isEqualTo(AnswerKind.FACT);
+        assertThat(answerTo("which is the longest river", fact)).isEqualTo(new Answer(AnswerKind.FACT, "It is someone."));
+    }
+
+    @Test
+    void namesOnlyListedPeopleAsHoldingAnOffice() {
+        properties.setOfficeHolders("President of India: Droupadi Murmu; Prime Minister of India: Narendra Modi");
+        assertThat(answerTo("who is the president of India", "{\"kind\":\"FACT\",\"answer\":\"Droupadi Murmu is the President.\"}").kind()).isEqualTo(AnswerKind.CHANGES);
+        assertThat(answerTo("who is the president of India", "{\"kind\":\"CHANGES\",\"answer\":\"It is Ram Nath Kovind.\"}")).isEqualTo(new Answer(AnswerKind.UNSURE, ""));
+        assertThat(answerTo("what does the president do", "{\"kind\":\"FACT\",\"answer\":\"The President signs laws.\"}").kind()).isEqualTo(AnswerKind.CHANGES);
+    }
+
+    @Test
+    void passesOnNoTextWithARefusalAndCutsHalfSentences() {
+        assertThat(answerTo("q", "{\"kind\":\"UNSUITABLE\",\"answer\":\"Here is how\"}")).isEqualTo(new Answer(AnswerKind.UNSUITABLE, ""));
+        assertThat(answerTo("q", "{\"kind\":\"FACT\",\"answer\":\"The Nile is long. It flows thr\"}").text()).isEqualTo("The Nile is long.");
+        assertThat(answerTo("q", "{\"kind\":\"ODD\",\"answer\":\"x\"}").kind()).isEqualTo(AnswerKind.UNSURE);
+    }
+
+    @Test
+    void doesNotAskTheModelForLiveNews() {
+        assertThat(service().answer(7, new Question("what is the weather in Pune")).orElseThrow().kind()).isEqualTo(AnswerKind.LIVE);
+        verifyNoInteractions(model);
+    }
+
+    @Test
+    void generalQuestionsCanBeSwitchedOff() {
+        properties.setGeneralQuestions(false);
+        assertThat(service().answer(7, new Question("which is the longest river"))).isEmpty();
+        verifyNoInteractions(model);
     }
 }

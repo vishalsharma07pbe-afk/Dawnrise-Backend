@@ -33,7 +33,8 @@ final class VoicePrompt {
             BACK = go to the page before
             CLOSE = shut the window or menu that is open
             HELP = the person asks what they can do or how this works
-            OUTSIDE = not about this school app: news, jokes, general knowledge, doing someone's homework for them
+            OUTSIDE = not about this school app: general knowledge about the world, people, places, science or sums, \
+            news, jokes, doing someone's homework for them
             UNCLEAR = the words mean nothing here, or two meanings fit equally well
 
             "name" is copied exactly from the lists. Leave it empty when the act needs none.
@@ -48,6 +49,7 @@ final class VoicePrompt {
             'reason is I like it' -> {"act":"FILL","name":"Reason","value":"I like it"}
             'have to give club fees' -> {"act":"TASK","name":"Pay my club money","value":""}
             'glubs dikhao' -> {"act":"OPEN","name":"Clubs","value":""}
+            'which is the longest river' -> {"act":"OUTSIDE","name":"","value":""}
             'who won the match yesterday' -> {"act":"OUTSIDE","name":"","value":""}
             """;
 

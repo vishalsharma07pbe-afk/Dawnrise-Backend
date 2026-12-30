@@ -27,11 +27,11 @@ public class VoiceModelClient {
         this.client = RestClient.builder().requestFactory(requests).build();
     }
 
-    String ask(String system, String user, Map<String, Object> form) {
+    String ask(String system, String user, Map<String, Object> form, int words) {
         JsonNode answer = client.post().uri(properties.getModelUrl().trim().replaceAll("/+$", "") + "/api/chat")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("model", properties.getModel(), "stream", false, "keep_alive", "30m", "format", form,
-                        "options", Map.of("temperature", 0, "num_predict", 120, "num_ctx", 4096),
+                        "options", Map.of("temperature", 0, "num_predict", words, "num_ctx", 4096),
                         "messages", List.of(Map.of("role", "system", "content", system),
                                 Map.of("role", "user", "content", user))))
                 .retrieve().body(JsonNode.class);

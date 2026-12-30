@@ -1,8 +1,11 @@
 package com.dawnrise.school.voice;
 
 import com.dawnrise.school.voice.VoiceModels.Act;
+import com.dawnrise.school.voice.VoiceModels.Answer;
+import com.dawnrise.school.voice.VoiceModels.AnswerKind;
 import com.dawnrise.school.voice.VoiceModels.Item;
 import com.dawnrise.school.voice.VoiceModels.Kind;
+import com.dawnrise.school.voice.VoiceModels.Question;
 import com.dawnrise.school.voice.VoiceModels.Sentence;
 import com.dawnrise.school.voice.VoiceModels.Step;
 import org.slf4j.Logger;
@@ -14,6 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -23,6 +27,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.regex.Pattern;
 
 /**
  * Turns one spoken sentence into one step on the screen. It reads no school record and changes nothing: the app carries
@@ -64,6 +69,74 @@ public class VoiceService {
         if (!properties.hasModel()) {
             return Optional.empty();
         }
+        return ask(userId, VoicePrompt.system(roles), VoicePrompt.user(sentence), form(sentence), 120)
+                .map(answer -> check(answer, sentence));
+    }
+
+    /** General knowledge, for children too. The model gets the question alone: no role, no name, nothing on the screen. */
+    public Optional<Answer> answer(long userId, Question question) {
+        if (!properties.hasAnswers()) {
+            return Optional.empty();
+        }
+        String said = VoicePrompt.plain(question.said());
+        if (LIVE.matcher(said).find()) {
+            return Optional.of(new Answer(AnswerKind.LIVE, ""));
+        }
+        return ask(userId, AnswerPrompt.system(LocalDate.now(clock), properties.getOfficeHolders()), said, AnswerPrompt.FORM, 160)
+                .map(answer -> checkAnswer(answer, said, properties.getOfficeHolders()));
+    }
+
+    /** These change by the day or the hour, and the model has no news. */
+    private static final Pattern LIVE = Pattern.compile("\\b(?:weather|forecast|live score|latest news|today'?s news|"
+            + "(?:news|score|match|rain|temperature)\\b.*\\b(?:today|now|tonight|tomorrow|yesterday)|stock price|(?:gold|petrol|diesel) (?:price|rate))\\b",
+            Pattern.CASE_INSENSITIVE);
+    /** Offices, records and figures that move on after a model was made, whatever the model itself thinks of its answer. */
+    private static final Pattern CHANGES = Pattern.compile("\\b(?:current(?:ly)?|now|today|latest|newest|recent(?:ly)?|this year|still|"
+            + "prime minister|president|minister|governor|mayor|king|queen|pope|captain|coach|ceo|chief|head of|chairman|chairperson|"
+            + "population|richest|champions?|record holder|world record|price|cost)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WHO = Pattern.compile("\\b(?:who|who's|whos|kaun|name of|name the)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PAST = Pattern.compile("\\b(?:first|was|were|did|used to|founded|invented|discovered|"
+            + "in (?:1\\d|20)\\d\\d)\\b", Pattern.CASE_INSENSITIVE);
+
+    static Answer checkAnswer(JsonNode answer, String said, String officeHolders) {
+        AnswerKind kind;
+        try {
+            kind = AnswerKind.valueOf(answer.path("kind").asString(""));
+        } catch (IllegalArgumentException exception) {
+            return new Answer(AnswerKind.UNSURE, "");
+        }
+        if (kind != AnswerKind.FACT && kind != AnswerKind.CHANGES) {
+            return new Answer(kind, "");
+        }
+        String text = answer.path("answer").asString("").replaceAll("https?://\\S+", "").replaceAll("[*_#`<>]", "")
+                .replaceAll("\\s+", " ").trim();
+        // Cut off by the length limit: whole sentences only.
+        if (!text.isEmpty() && !text.matches(".*[.!?]$")) {
+            int end = Math.max(text.lastIndexOf(". "), Math.max(text.lastIndexOf("! "), text.lastIndexOf("? ")));
+            text = end > 0 ? text.substring(0, end + 1) : text + ".";
+        }
+        if (text.isEmpty()) {
+            return new Answer(AnswerKind.UNSURE, "");
+        }
+        boolean changes = CHANGES.matcher(said).find() && !PAST.matcher(said).find();
+        // Who holds an office now comes only from the list people keep. An old name told to a child is worse than none.
+        if (changes && WHO.matcher(said).find() && !namesHolder(text, officeHolders)) {
+            return new Answer(AnswerKind.UNSURE, "");
+        }
+        return new Answer(changes ? AnswerKind.CHANGES : kind, text);
+    }
+
+    private static boolean namesHolder(String text, String officeHolders) {
+        for (String entry : officeHolders.split(";")) {
+            String name = entry.substring(entry.indexOf(':') + 1).trim();
+            if (!name.isEmpty() && text.toLowerCase(Locale.ROOT).contains(name.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Optional<JsonNode> ask(long userId, String system, String user, Map<String, Object> form, int words) {
         if (!allow(userId)) {
             throw new TooManySentencesException();
         }
@@ -71,8 +144,7 @@ public class VoiceService {
             return Optional.empty();
         }
         try {
-            return Optional.of(check(json.readTree(model.ask(VoicePrompt.system(roles), VoicePrompt.user(sentence),
-                    form(sentence))), sentence));
+            return Optional.of(json.readTree(model.ask(system, user, form, words)));
         } catch (RestClientException | JacksonException exception) {
             // The kind of failure only: the message could repeat what was said.
             log.warn("The voice model did not answer: {}", exception.getClass().getSimpleName());

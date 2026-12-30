@@ -51,6 +51,8 @@ class VoiceControllerSecurityTest {
         mvc.perform(get("/api/v1/voice/settings")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/voice/understand").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/voice/answer").contentType(MediaType.APPLICATION_JSON).content("{\"said\":\"longest river\"}"))
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/voice/settings").with(jwt().jwt(token -> token.subject("1"))))
                 .andExpect(status().isForbidden());
     }

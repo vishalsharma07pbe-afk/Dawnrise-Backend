@@ -95,6 +95,8 @@ services:
       VOICE_MODEL: ${VOICE_MODEL:-qwen2.5:7b}
       VOICE_MODEL_TIMEOUT: ${VOICE_MODEL_TIMEOUT:-8s}
       VOICE_ONLINE_SPEECH: ${VOICE_ONLINE_SPEECH:-TAP}
+      VOICE_GENERAL_QUESTIONS: ${VOICE_GENERAL_QUESTIONS:-true}
+      VOICE_OFFICE_HOLDERS: "${VOICE_OFFICE_HOLDERS:-President of India: Droupadi Murmu; Vice President of India: C. P. Radhakrishnan; Prime Minister of India: Narendra Modi; Chief Justice of India: Surya Kant; Speaker of the Lok Sabha: Om Birla; Prime Minister of the United Kingdom: Andy Burnham; President of the United States: Donald Trump}"
 
   academic-service:
     <<: *service
