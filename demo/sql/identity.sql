@@ -20,10 +20,12 @@ SELECT s.org, s.u + 60 + i, s.u + 40 + (i - 1) % 16 + 1, CASE WHEN i % 2 = 1 THE
        now() - interval '200 days', s.u + 1
 FROM demo_schools s, generate_series(1, 24) i;
 
--- Waiting for a second person to approve.
+-- Waiting for approval: the first by the principal, the second by the administrator and the principal,
+-- the third by the administrator and the governing authority.
 INSERT INTO role_assignment_requests(organization_id, user_id, requested_role, requested_by_user_id, status, reason, version, created_at)
-SELECT org, pg_temp.person(org, 'teacher6'), 'SPORTS_STAFF', pg_temp.person(org, 'admin'), 'PENDING',
-       'Will also run the football practice after school', 0, now() - interval '1 day' FROM demo_schools;
+SELECT org, pg_temp.person(org, r.username), r.role, pg_temp.person(org, 'hr'), 'PENDING', r.reason, 0, now() - interval '1 day'
+FROM demo_schools, (VALUES ('teacher4', 'EXAMINATION_CONTROLLER', 'Will help run the final exams'),
+    ('inventory', 'ACCOUNTANT', 'Covers the fee counter during leave'), ('viceprincipal', 'ADMIN', 'Second administrator for the office')) AS r(username, role, reason);
 INSERT INTO profile_change_requests(public_id, organization_id, target_user_id, requested_by_user_id, original_first_name,
     original_last_name, original_email, original_phone, proposed_first_name, proposed_last_name, proposed_email, proposed_phone,
     reason, status, expires_at)
@@ -35,6 +37,10 @@ CREATE TEMP TABLE demo_notices ON COMMIT DROP AS
 SELECT gen_random_uuid() AS id, s.org, n.* FROM demo_schools s, (VALUES
     ('school-service', 'SCHOOL_ANNOUNCEMENT', 'SCHOOL', 'NORMAL', 'Annual day practice starts this week',
      'Practice is in the hall after the last period.', interval '20 hours', NULL),
+    ('school-service', 'SCHOOL_ANNOUNCEMENT', 'SCHOOL', 'IMPORTANT', 'Unit Test 3 dates',
+     'The dates are in the exam schedule. Please revise chapters 5 and 6.', interval '45 hours', NULL),
+    ('school-service', 'SCHOOL_ANNOUNCEMENT', 'SCHOOL', 'NORMAL', 'Library week',
+     'Every class visits the library once this week.', interval '6 days', NULL),
     ('academic-service', 'TIMETABLE_PUBLISHED', 'TIMETABLE', 'NORMAL', 'The timetable is published',
      'Open the timetable to see each period.', interval '3 days', NULL),
     ('academic-service', 'EXAM_SCHEDULE_PUBLISHED', 'TIMETABLE', 'IMPORTANT', 'Unit Test 3 dates are out',
