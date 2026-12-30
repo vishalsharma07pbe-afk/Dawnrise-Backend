@@ -1,5 +1,7 @@
 package com.dawnrise.identity.user.controller;
 
+import com.dawnrise.identity.user.enums.UserRole;
+import java.util.Set;
 import com.dawnrise.identity.auth.security.AuthorizationContext;
 import com.dawnrise.identity.common.dto.PageResponse;
 import com.dawnrise.identity.user.dto.CreateUserRequest;
@@ -77,9 +79,14 @@ public class UserController {
     @GetMapping("/{userId}")
     public ResponseEntity<UserResponse> getUserById(
             @PathVariable Long organizationId,
-            @PathVariable Long userId
+            @PathVariable Long userId,
+            @AuthenticationPrincipal Jwt jwt
     ) {
-        UserResponse response = userService.getUserById(organizationId, userId);
+        UserResponse response = userService.getUserById(
+                organizationId,
+                Long.valueOf(jwt.getSubject()),
+                userId
+        );
         return ResponseEntity.ok(response);
     }
 
@@ -92,6 +99,9 @@ public class UserController {
     @GetMapping
     public ResponseEntity<PageResponse<UserResponse>> getAllUsers(
             @PathVariable Long organizationId,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) Set<UserRole> role,
+            @AuthenticationPrincipal Jwt jwt,
             @PageableDefault(
                     page = 0,
                     size = 20,
@@ -99,9 +109,19 @@ public class UserController {
             )
             Pageable pageable
     ) {
-        PageResponse<UserResponse> response =
-                userService.getAllUsersByOrganization(
+        boolean filtered = (query != null && !query.isBlank())
+                || (role != null && !role.isEmpty());
+        PageResponse<UserResponse> response = filtered
+                ? userService.searchUsersByOrganization(
                         organizationId,
+                        Long.valueOf(jwt.getSubject()),
+                        query,
+                        role,
+                        pageable
+                )
+                : userService.getAllUsersByOrganization(
+                        organizationId,
+                        Long.valueOf(jwt.getSubject()),
                         pageable
                 );
 

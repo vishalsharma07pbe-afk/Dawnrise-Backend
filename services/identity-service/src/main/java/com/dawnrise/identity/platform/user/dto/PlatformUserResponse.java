@@ -22,6 +22,8 @@ public class PlatformUserResponse {
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 
+    private PlatformEmploymentResponse employment;
+
     public PlatformUserResponse() {
     }
 
@@ -107,6 +109,14 @@ public class PlatformUserResponse {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public PlatformEmploymentResponse getEmployment() {
+        return employment;
+    }
+
+    public void setEmployment(PlatformEmploymentResponse employment) {
+        this.employment = employment;
     }
 
     public Set<PlatformRole> getRoles() {

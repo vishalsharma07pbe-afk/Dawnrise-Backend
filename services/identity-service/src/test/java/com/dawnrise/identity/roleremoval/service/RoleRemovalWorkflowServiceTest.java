@@ -210,6 +210,35 @@ class RoleRemovalWorkflowServiceTest {
     }
 
     @Test
+    void createRequest_whenRequesterHoldsARequiredRole_countsTheirAgreementButNeedsSomeoneElse() {
+        User requester = user(10L, Set.of(UserRole.ADMIN), UserStatus.ACTIVE);
+        User target = user(20L, Set.of(UserRole.ACCOUNTANT), UserStatus.ACTIVE);
+        when(userRepository.findByOrganizationIdAndId(1L, 10L)).thenReturn(Optional.of(requester));
+        when(userRepository.findByOrganizationIdAndId(1L, 20L)).thenReturn(Optional.of(target));
+        when(requestRepository.save(any(RoleRemovalRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        requestService.createRequest(1L, auth(10L, PermissionCode.ROLE_REMOVAL_REQUEST_CREATE),
+                new CreateRoleRemovalRequest(20L, UserRole.ACCOUNTANT, "Changed job"));
+
+        verify(approvalRepository).save(any(RoleRemovalApproval.class));
+        assertTrue(target.hasRole(UserRole.ACCOUNTANT));
+    }
+
+    @Test
+    void createRequest_whenOnlyApproverIsTheRequester_explainsWhatToDo() {
+        User requester = user(10L, Set.of(UserRole.PRINCIPAL), UserStatus.ACTIVE);
+        User target = user(20L, Set.of(UserRole.VICE_PRINCIPAL), UserStatus.ACTIVE);
+        when(userRepository.findByOrganizationIdAndId(1L, 10L)).thenReturn(Optional.of(requester));
+        when(userRepository.findByOrganizationIdAndId(1L, 20L)).thenReturn(Optional.of(target));
+        when(userRepository.countByOrganizationIdAndStatusAndRole(1L, UserStatus.ACTIVE, UserRole.PRINCIPAL)).thenReturn(1L);
+
+        assertThrows(InvalidRoleRequestException.class, () -> requestService.createRequest(1L,
+                auth(10L, PermissionCode.ROLE_REMOVAL_REQUEST_CREATE),
+                new CreateRoleRemovalRequest(20L, UserRole.VICE_PRINCIPAL, "Changed job")));
+        verify(requestRepository, never()).save(any());
+    }
+
+    @Test
     void recordDecision_whenFinalApproval_removesOnlyRequestedRoleAndRevokesRefreshTokens() {
         RoleRemovalRequest request = removalRequest();
         User approver = user(

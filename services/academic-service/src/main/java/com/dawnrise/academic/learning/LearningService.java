@@ -34,14 +34,15 @@ public class LearningService {
     public List<Scope> scopes(long organizationId, long actorId) {
         return db.sql("""
                 SELECT ta.academic_year_id,ta.grade_level_id,ta.section_id,
-                       ta.grade_level_subject_id,s.name,sub.name
+                       ta.grade_level_subject_id,g.name||' · '||s.name,sub.name
                   FROM teacher_assignments ta
                   JOIN sections s ON s.id=ta.section_id
+                  JOIN grade_levels g ON g.id=ta.grade_level_id
                   JOIN grade_level_subjects gls ON gls.id=ta.grade_level_subject_id
                   JOIN subjects sub ON sub.id=gls.subject_id
                  WHERE ta.organization_id=:org AND ta.teacher_user_id=:actor
                    AND ta.assignment_type='SUBJECT_TEACHER'
-                 ORDER BY s.name,sub.name
+                 ORDER BY g.display_order,s.name,sub.name
                 """).param("org", organizationId).param("actor", actorId)
                 .query((rs, n) -> new Scope(rs.getLong(1), rs.getLong(2), rs.getLong(3),
                         rs.getLong(4), rs.getString(5), rs.getString(6))).list();
@@ -49,9 +50,10 @@ public class LearningService {
 
     public List<TeacherHomeworkSummary> teacherHomework(long organizationId,long actorId) {
         List<HomeworkHead> posts=db.sql("""
-                SELECT p.id,p.title,p.status,p.due_at,p.section_id,s.name,sub.name
+                SELECT p.id,p.title,p.status,p.due_at,p.section_id,g.name||' · '||s.name,sub.name
                   FROM learning_posts p
                   JOIN sections s ON s.organization_id=p.organization_id AND s.id=p.section_id
+                  JOIN grade_levels g ON g.organization_id=s.organization_id AND g.id=s.grade_level_id
                   JOIN grade_level_subjects gls ON gls.organization_id=p.organization_id
                        AND gls.id=p.grade_level_subject_id
                   JOIN subjects sub ON sub.organization_id=p.organization_id AND sub.id=gls.subject_id
@@ -229,7 +231,15 @@ public class LearningService {
     }
 
     public Post get(long organizationId, long id, Long studentId) {
-        Object[] row = db.sql("SELECT * FROM learning_posts WHERE organization_id=:org AND id=:id")
+        Object[] row = db.sql("""
+                SELECT p.*,g.name||' · '||s.name AS section_label,sub.name AS subject_label
+                  FROM learning_posts p
+                  LEFT JOIN sections s ON s.organization_id=p.organization_id AND s.id=p.section_id
+                  LEFT JOIN grade_levels g ON g.organization_id=s.organization_id AND g.id=s.grade_level_id
+                  LEFT JOIN grade_level_subjects gls ON gls.organization_id=p.organization_id AND gls.id=p.grade_level_subject_id
+                  LEFT JOIN subjects sub ON sub.organization_id=p.organization_id AND sub.id=gls.subject_id
+                 WHERE p.organization_id=:org AND p.id=:id
+                """)
                 .param("org", organizationId).param("id", id)
                 .query((rs, n) -> new Object[]{rs.getLong("id"),rs.getString("post_type"),
                         rs.getString("status"),rs.getLong("academic_year_id"),rs.getLong("grade_level_id"),
@@ -238,7 +248,8 @@ public class LearningService {
                         rs.getString("topics"),rs.getString("pages_exercises"),rs.getString("recap"),
                         rs.getObject("due_at",OffsetDateTime.class),rs.getObject("related_classwork_id",Long.class),
                         rs.getInt("points"),rs.getLong("version"),rs.getObject("published_at",OffsetDateTime.class),
-                        rs.getObject("updated_at",OffsetDateTime.class)}).optional().orElseThrow(this::missing);
+                        rs.getObject("updated_at",OffsetDateTime.class),rs.getString("section_label"),
+                        rs.getString("subject_label")}).optional().orElseThrow(this::missing);
         List<Task> tasks = db.sql("""
                 SELECT t.id,t.description,t.reference_type,t.reference_value,
                   CASE WHEN CAST(:student AS BIGINT) IS NULL THEN FALSE ELSE EXISTS(
@@ -256,7 +267,7 @@ public class LearningService {
                 (LocalDate)row[10],(String)row[11],(String)row[12],(String)row[13],
                 (OffsetDateTime)row[14],(Long)row[15],(int)row[16],(long)row[17],
                 (OffsetDateTime)row[18],(OffsetDateTime)row[19],tasks,links,attachments(organizationId,id),
-                studentId == null ? null : review(organizationId,id,studentId));
+                studentId == null ? null : review(organizationId,id,studentId),(String)row[20],(String)row[21]);
     }
 
     @Transactional
@@ -345,7 +356,7 @@ public class LearningService {
     }
 
     public List<ReviewQueueItem> reviewQueue(long organizationId,long teacherId) {
-        return db.sql("""
+        List<ReviewQueueItem> items=db.sql("""
                 SELECT p.id,p.title,p.due_at,r.student_user_id,r.submitted_at,r.version
                 FROM learning_reviews r JOIN learning_posts p ON p.id=r.post_id AND p.organization_id=r.organization_id
                 WHERE r.organization_id=:org AND p.teacher_user_id=:teacher AND r.status='READY_FOR_REVIEW'
@@ -353,6 +364,8 @@ public class LearningService {
                 """).param("org",organizationId).param("teacher",teacherId)
                 .query((rs,n)->new ReviewQueueItem(rs.getLong(1),rs.getString(2),rs.getObject(3,OffsetDateTime.class),
                         rs.getLong(4),rs.getObject(5,OffsetDateTime.class),rs.getLong(6))).list();
+        Map<Long,String> names=studentNames(organizationId,items.stream().map(ReviewQueueItem::studentUserId).collect(java.util.stream.Collectors.toSet()));
+        return items.stream().map(item->item.withStudentName(names.get(item.studentUserId()))).toList();
     }
 
     @Transactional
@@ -388,6 +401,7 @@ public class LearningService {
     }
 
     public RewardSettings settings(long organizationId,long academicYearId) {
+        requireYear(organizationId,academicYearId);
         return db.sql("SELECT academic_year_id,verified_homework_points,version,updated_by_user_id,updated_at FROM learning_reward_settings WHERE organization_id=:org AND academic_year_id=:year")
                 .param("org",organizationId).param("year",academicYearId)
                 .query((rs,n)->new RewardSettings(rs.getLong(1),rs.getInt(2),rs.getLong(3),rs.getLong(4),rs.getObject(5,OffsetDateTime.class)))
@@ -396,6 +410,7 @@ public class LearningService {
 
     @Transactional
     public RewardSettings saveSettings(long organizationId,long actorId,SaveRewardSettings input) {
+        requireYear(organizationId,input.academicYearId());
         int changed=db.sql("""
                 INSERT INTO learning_reward_settings(organization_id,academic_year_id,verified_homework_points,updated_by_user_id)
                 VALUES(:org,:year,:points,:actor)
@@ -489,6 +504,11 @@ public class LearningService {
         db.sql("INSERT INTO student_points_ledger(organization_id,academic_year_id,recipient_user_id,source_type,source_id,amount,issuer_user_id,reason) VALUES(:org,:year,:student,'HOMEWORK',:source,:amount,:teacher,'Homework verified') ON CONFLICT DO NOTHING")
                 .param("org",organizationId).param("year",post.academicYearId()).param("student",studentId)
                 .param("source",String.valueOf(postId)).param("amount",post.points()).param("teacher",teacherId).update();
+    }
+
+    private void requireYear(long organizationId,long academicYearId) {
+        if(db.sql("SELECT COUNT(*) FROM academic_years WHERE organization_id=:org AND id=:year")
+                .param("org",organizationId).param("year",academicYearId).query(Long.class).single()==0) throw missing();
     }
 
     private int rewardPoints(long organizationId,long academicYearId){return settings(organizationId,academicYearId).verifiedHomeworkPoints();}

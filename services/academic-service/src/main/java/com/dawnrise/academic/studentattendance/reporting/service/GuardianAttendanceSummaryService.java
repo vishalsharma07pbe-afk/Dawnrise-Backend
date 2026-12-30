@@ -30,6 +30,16 @@ public class GuardianAttendanceSummaryService {
         if (!guardians.hasActiveRelationship(organizationId, guardianUserId, studentUserId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Attendance summary not found");
         }
+        return summary(organizationId, studentUserId);
+    }
+
+    /** The caller must pass the signed-in student's own id. */
+    @Transactional(readOnly = true)
+    public GuardianAttendanceSummaryResponse self(long organizationId, long studentUserId) {
+        return summary(organizationId, studentUserId);
+    }
+
+    private GuardianAttendanceSummaryResponse summary(long organizationId, long studentUserId) {
         if (jdbc == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Attendance summary is unavailable");
         }

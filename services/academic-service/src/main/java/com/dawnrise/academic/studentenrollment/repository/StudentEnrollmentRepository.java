@@ -116,6 +116,20 @@ public interface StudentEnrollmentRepository
             Long enrollmentId
     );
 
+    @Query("""
+        SELECT enrollment.studentUserId
+        FROM StudentEnrollment enrollment
+        WHERE enrollment.organizationId = :organizationId
+          AND enrollment.academicYearId = :academicYearId
+          AND enrollment.status = :status
+        ORDER BY enrollment.studentUserId ASC
+        """)
+    List<Long> findStudentUserIds(
+            @Param("organizationId") Long organizationId,
+            @Param("academicYearId") Long academicYearId,
+            @Param("status") StudentEnrollmentStatus status
+    );
+
     boolean existsByOrganizationIdAndAcademicYearId(
             Long organizationId,
             Long academicYearId

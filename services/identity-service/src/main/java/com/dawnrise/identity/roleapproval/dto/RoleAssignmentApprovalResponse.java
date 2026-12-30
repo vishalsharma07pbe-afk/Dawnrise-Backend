@@ -14,6 +14,7 @@ public class RoleAssignmentApprovalResponse {
     private ApprovalDecision decision;
     private String remarks;
     private OffsetDateTime decidedAt;
+    private String approverName;
 
     public RoleAssignmentApprovalResponse() {
     }
@@ -62,5 +63,14 @@ public class RoleAssignmentApprovalResponse {
 
     public OffsetDateTime getDecidedAt() {
         return decidedAt;
+    }
+
+    public String getApproverName() {
+        return approverName;
+    }
+
+    public RoleAssignmentApprovalResponse withApproverName(String approverName) {
+        this.approverName = approverName;
+        return this;
     }
 }

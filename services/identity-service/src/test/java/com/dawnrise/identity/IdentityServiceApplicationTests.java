@@ -13,6 +13,7 @@ import com.dawnrise.identity.platform.auth.activation.repository.PlatformUserAct
 import com.dawnrise.identity.platform.auth.refreshtoken.repository.PlatformRefreshTokenRepository;
 import com.dawnrise.identity.platform.auth.passwordreset.repository.PlatformUserPasswordResetTokenRepository;
 import com.dawnrise.identity.platform.permission.repository.PlatformRolePermissionRepository;
+import com.dawnrise.identity.platform.user.repository.PlatformEmployeeProfileRepository;
 import com.dawnrise.identity.platform.user.repository.PlatformUserRepository;
 import com.dawnrise.identity.profilechange.repository.ProfileChangeRequestRepository;
 import com.dawnrise.identity.roleapproval.repository.RoleAssignmentApprovalRepository;
@@ -28,6 +29,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -77,6 +79,8 @@ class IdentityServiceApplicationTests {
     @MockitoBean
     private PlatformUserRepository platformUserRepository;
     @MockitoBean
+    private PlatformEmployeeProfileRepository platformEmployeeProfileRepository;
+    @MockitoBean
     private PlatformUserActivationTokenRepository
             platformUserActivationTokenRepository;
     @MockitoBean
@@ -94,6 +98,8 @@ class IdentityServiceApplicationTests {
     private JavaMailSender mailSender;
     @MockitoBean
     private NamedParameterJdbcTemplate notificationJdbcTemplate;
+    @MockitoBean
+    private JdbcClient jdbcClient;
 
     @Test
     void contextLoads() {

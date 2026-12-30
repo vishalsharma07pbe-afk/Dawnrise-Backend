@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test ${{ matrix.service }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [identity-service, school-service, academic-service]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          # Throwaway database; the PostgreSQL tests connect without a password.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      IDENTITY_DB_PASSWORD: ci
+      SCHOOL_SERVICE_DB_PASSWORD: ci
+      ACADEMIC_SERVICE_DB_PASSWORD: ci
+      IDENTITY_INTERNAL_API_KEY: ci-only-identity-internal-api-key-000001
+      SCHOOL_INTERNAL_API_KEY: ci-only-school-internal-api-key-0000002
+      ACADEMIC_INTERNAL_API_KEY: ci-only-academic-internal-api-key-00003
+      NOTIFICATION_TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/dawnrise_notification_test_ci
+      SCHOOL_NOTIFICATION_TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/dawnrise_school_notification_test_ci
+      ACADEMIC_NOTIFICATION_TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/dawnrise_academic_notification_test_ci
+      COMMUNICATION_TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/communication_test
+      COMMUNICATION_TEST_DATABASE_DISPOSABLE: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: services/${{ matrix.service }}/pom.xml
+      - name: Prepare throwaway databases and signing keys
+        run: |
+          for name in dawnrise_notification_test_ci dawnrise_school_notification_test_ci \
+                      dawnrise_academic_notification_test_ci communication_test; do
+            psql -h localhost -U postgres -c "CREATE DATABASE $name"
+          done
+          keys="services/${{ matrix.service }}/src/main/resources/keys"
+          mkdir -p "$keys"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$RUNNER_TEMP/private.pem"
+          openssl pkey -in "$RUNNER_TEMP/private.pem" -pubout -out "$keys/public.pem"
+          if [ "${{ matrix.service }}" = identity-service ]; then
+            cp "$RUNNER_TEMP/private.pem" "$keys/private.pem"
+          fi
+          # Migration tests start their own PostgreSQL 16 server.
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - name: Test
+        working-directory: services/${{ matrix.service }}
+        run: ./mvnw -B -ntp test
+      - name: Keep test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-${{ matrix.service }}
+          path: services/${{ matrix.service }}/target/surefire-reports
+
+  stack:
+    name: Build and start the containers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Write throwaway settings
+        working-directory: deploy
+        run: |
+          mkdir -p secrets
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-private.pem
+          openssl pkey -in secrets/jwt-private.pem -pubout -out secrets/jwt-public.pem
+          chmod 644 secrets/*.pem
+          {
+            echo WEBSITE_URL=https://www.example.com
+            echo SCHOOL_APP_URL=https://schools.example.com
+            echo EMAIL_FROM=no-reply@example.com
+            echo MAIL_HOST=mail.invalid
+            for name in POSTGRES_PASSWORD IDENTITY_DB_PASSWORD SCHOOL_SERVICE_DB_PASSWORD \
+                        ACADEMIC_SERVICE_DB_PASSWORD IDENTITY_INTERNAL_API_KEY \
+                        SCHOOL_INTERNAL_API_KEY ACADEMIC_INTERNAL_API_KEY; do
+              echo "$name=$(openssl rand -hex 32)"
+            done
+          } > .env
+      - name: Build and wait until every service is healthy
+        working-directory: deploy
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Show logs
+        if: failure()
+        working-directory: deploy
+        run: docker compose logs --tail 150

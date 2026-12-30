@@ -129,6 +129,7 @@ class StudentAttendanceReportExportServiceImplTest {
         assertThat(table.headers()).containsExactly(
                 "Attendance Date",
                 "Roll Number",
+                "Student Name",
                 "Student User ID",
                 "Recorded Status",
                 "Effective Status",
@@ -142,6 +143,7 @@ class StudentAttendanceReportExportServiceImplTest {
         assertThat(table.rows().get(0)).containsExactly(
                 date,
                 "A-1",
+                null,
                 9007199254740993L,
                 AttendanceStatus.PRESENT,
                 AttendanceStatus.PRESENT,

@@ -7,6 +7,7 @@ import com.dawnrise.academic.studentattendance.correction.entity.StudentAttendan
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class StudentAttendanceCorrectionMapper {
@@ -14,6 +15,14 @@ public class StudentAttendanceCorrectionMapper {
     public StudentAttendanceCorrectionResponse toResponse(
             StudentAttendanceCorrectionRequest request,
             List<StudentAttendanceCorrectionItem> items
+    ) {
+        return toResponse(request, items, Map.of());
+    }
+
+    public StudentAttendanceCorrectionResponse toResponse(
+            StudentAttendanceCorrectionRequest request,
+            List<StudentAttendanceCorrectionItem> items,
+            Map<Long, String> studentNames
     ) {
         return new StudentAttendanceCorrectionResponse(
                 request.getId(),
@@ -32,7 +41,9 @@ public class StudentAttendanceCorrectionMapper {
                 request.getVersion(),
                 request.getCreatedAt(),
                 request.getUpdatedAt(),
-                items.stream().map(this::toResponse).toList()
+                items.stream()
+                        .map(item -> toResponse(item).withStudentName(studentNames.get(item.getStudentUserId())))
+                        .toList()
         );
     }
 

@@ -1,5 +1,7 @@
 package com.dawnrise.identity.roleremoval.service;
 
+import com.dawnrise.identity.roleapproval.enums.ApprovalDecision;
+import com.dawnrise.identity.roleapproval.dto.RoleApprovalDecisionRequest;
 import com.dawnrise.identity.auth.security.AuthorizationContext;
 import com.dawnrise.identity.common.dto.PageResponse;
 import com.dawnrise.identity.common.exception.DuplicateResourceException;
@@ -146,6 +148,12 @@ public class RoleRemovalRequestServiceImpl
             );
         }
 
+        Set<UserRole> requiredRoles =
+                approvalPolicy.getRequiredApproverRoles(
+                        request.getRequestedRole()
+                );
+        requireAnotherApprover(organizationId, requester, requiredRoles);
+
         RoleRemovalRequest roleRequest =
                 requestMapper.toEntity(
                         organizationId,
@@ -169,7 +177,63 @@ public class RoleRemovalRequestServiceImpl
                 )
         );
 
+        signOffAsRequester(requester, targetUser, savedRequest, requiredRoles);
+
         return requestMapper.toResponse(savedRequest);
+    }
+
+    /**
+     * The requester's own agreement counts for their role, so the request only
+     * waits for the other required roles. It never completes the removal alone.
+     */
+    private void signOffAsRequester(
+            User requester,
+            User targetUser,
+            RoleRemovalRequest savedRequest,
+            Set<UserRole> requiredRoles
+    ) {
+        if (requiredRoles.size() < 2
+                || requester.getId().equals(targetUser.getId())) {
+            return;
+        }
+
+        approvalPolicy.findAvailableApproverRole(
+                savedRequest.getRequestedRole(),
+                requester.getRoles(),
+                Set.of()
+        ).ifPresent(role -> approvalRepository.save(
+                approvalMapper.toEntity(
+                        savedRequest.getId(),
+                        requester.getId(),
+                        role,
+                        new RoleApprovalDecisionRequest(
+                                ApprovalDecision.APPROVED,
+                                "Requester sign-off"
+                        )
+                )
+        ));
+    }
+
+    /** Without this a request from the only person able to approve it would wait forever. */
+    private void requireAnotherApprover(
+            Long organizationId,
+            User requester,
+            Set<UserRole> requiredRoles
+    ) {
+        if (requiredRoles.size() != 1) {
+            return;
+        }
+
+        UserRole approverRole = requiredRoles.iterator().next();
+
+        if (requester.hasRole(approverRole)
+                && userRepository.countByOrganizationIdAndStatusAndRole(
+                organizationId, UserStatus.ACTIVE, approverRole) <= 1) {
+            throw new InvalidRoleRequestException(
+                    "Two people must agree to this. Ask an administrator or HR "
+                            + "to send the request, then approve it yourself"
+            );
+        }
     }
 
     @Override

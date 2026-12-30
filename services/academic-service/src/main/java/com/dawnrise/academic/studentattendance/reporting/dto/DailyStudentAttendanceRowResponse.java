@@ -14,8 +14,24 @@ public record DailyStudentAttendanceRowResponse(
         BigDecimal earnedCredit,
         BigDecimal possibleCredit,
         boolean latePenaltyApplied,
-        String remarks
+        String remarks,
+        String studentName
 ) {
+
+    public DailyStudentAttendanceRowResponse(
+            Long attendanceRecordId, Long studentEnrollmentId, Long studentUserId, String rollNumber,
+            AttendanceStatus recordedStatus, AttendanceStatus effectiveStatus, BigDecimal earnedCredit,
+            BigDecimal possibleCredit, boolean latePenaltyApplied, String remarks
+    ) {
+        this(attendanceRecordId, studentEnrollmentId, studentUserId, rollNumber, recordedStatus,
+                effectiveStatus, earnedCredit, possibleCredit, latePenaltyApplied, remarks, null);
+    }
+
+    public DailyStudentAttendanceRowResponse named(String name) {
+        return new DailyStudentAttendanceRowResponse(attendanceRecordId, studentEnrollmentId, studentUserId,
+                rollNumber, recordedStatus, effectiveStatus, earnedCredit, possibleCredit,
+                latePenaltyApplied, remarks, name);
+    }
 
     public DailyStudentAttendanceRowResponse {
         if (attendanceRecordId == null

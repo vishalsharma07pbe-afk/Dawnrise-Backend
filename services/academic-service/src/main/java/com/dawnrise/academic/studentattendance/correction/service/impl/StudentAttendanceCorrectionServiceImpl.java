@@ -1,5 +1,7 @@
 package com.dawnrise.academic.studentattendance.correction.service.impl;
 
+import com.dawnrise.academic.studentenrollment.integration.identity.StudentNameDirectory;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.dawnrise.academic.academicyear.enums.AcademicYearStatus;
 import com.dawnrise.academic.academicyear.repository.AcademicYearRepository;
 import com.dawnrise.academic.studentattendance.correction.dto.CreateStudentAttendanceCorrectionRequest;
@@ -62,6 +64,13 @@ public class StudentAttendanceCorrectionServiceImpl implements com.dawnrise.acad
     private final StudentAttendanceCorrectionMapper mapper;
     private final StudentAttendanceNotificationOutboxService notificationOutboxService;
     private final Clock clock;
+
+    private StudentNameDirectory studentNames;
+
+    @Autowired(required = false)
+    void setStudentNames(StudentNameDirectory studentNames) {
+        this.studentNames = studentNames;
+    }
 
     public StudentAttendanceCorrectionServiceImpl(
             StudentAttendanceCorrectionRequestRepository requestRepository,
@@ -365,10 +374,12 @@ public class StudentAttendanceCorrectionServiceImpl implements com.dawnrise.acad
     }
 
     private StudentAttendanceCorrectionResponse response(StudentAttendanceCorrectionRequest request) {
-        return mapper.toResponse(
-                request,
-                itemRepository.findAllByCorrectionRequestIdOrderByIdAsc(request.getId())
-        );
+        List<StudentAttendanceCorrectionItem> items =
+                itemRepository.findAllByCorrectionRequestIdOrderByIdAsc(request.getId());
+        Map<Long, String> names = studentNames == null ? Map.of()
+                : studentNames.names(request.getOrganizationId(),
+                        items.stream().map(StudentAttendanceCorrectionItem::getStudentUserId).toList());
+        return mapper.toResponse(request, items, names);
     }
 
     private void enforceYearPolicyForCreate(long actorUserId, StudentAttendanceSession session) {

@@ -26,6 +26,9 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.endsWith;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -100,7 +103,13 @@ class ParentSessionControllerTest {
                         .value("replacement-access"))
                 .andExpect(header().string(
                         HttpHeaders.SET_COOKIE,
-                        replacementCookie.toString()
+                        // Expires is the current time plus Max-Age, so it
+                        // can differ by a second between two renderings.
+                        allOf(
+                                startsWith("refreshToken=replacement-refresh; "
+                                        + "Path=/; Max-Age=2592000; "),
+                                endsWith("; HttpOnly")
+                        )
                 ));
 
         verify(authService).unlockParent("old-refresh", "secret");

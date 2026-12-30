@@ -1,5 +1,6 @@
 package com.dawnrise.academic.studentenrollment.service.impl;
 
+import com.dawnrise.academic.studentenrollment.integration.identity.StudentNameDirectory;
 import com.dawnrise.academic.academicyear.entity.AcademicYear;
 import com.dawnrise.academic.academicyear.enums.AcademicYearStatus;
 import com.dawnrise.academic.academicyear.exception.AcademicYearNotFoundException;
@@ -220,6 +221,14 @@ public class StudentEnrollmentServiceImpl
 
     @Override
     @Transactional(readOnly = true)
+    public List<Long> getEnrolledStudentIds(long organizationId, long academicYearId) {
+        findAcademicYear(organizationId, academicYearId);
+        return enrollmentRepository.findStudentUserIds(
+                organizationId, academicYearId, StudentEnrollmentStatus.ENROLLED);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<StudentEnrollmentResponse> getSectionStudents(
             long organizationId,
             long academicYearId,
@@ -235,7 +244,7 @@ public class StudentEnrollmentServiceImpl
                 sectionId
         );
 
-        return enrollmentRepository
+        return withNames(organizationId, enrollmentRepository
                 .findAllByOrganizationIdAndAcademicYearIdAndGradeLevelIdAndSectionIdAndStatusOrderByRollNumberAsc(
                         organizationId,
                         academicYearId,
@@ -245,7 +254,7 @@ public class StudentEnrollmentServiceImpl
                 )
                 .stream()
                 .map(enrollmentMapper::toResponse)
-                .toList();
+                .toList());
     }
 
     @Override
@@ -694,5 +703,18 @@ public class StudentEnrollmentServiceImpl
                     "Enrollments can only be modified for a planned or active academic year"
             );
         }
+    }
+
+    private List<StudentEnrollmentResponse> withNames(
+            long organizationId,
+            List<StudentEnrollmentResponse> enrollments
+    ) {
+        Map<Long, String> names = new StudentNameDirectory(eligibilityClient).names(
+                organizationId,
+                enrollments.stream().map(StudentEnrollmentResponse::studentUserId).toList()
+        );
+        return enrollments.stream()
+                .map(enrollment -> enrollment.withStudentName(names.get(enrollment.studentUserId())))
+                .toList();
     }
 }

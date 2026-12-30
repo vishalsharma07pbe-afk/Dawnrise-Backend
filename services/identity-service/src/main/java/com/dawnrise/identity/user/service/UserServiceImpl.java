@@ -1,5 +1,7 @@
 package com.dawnrise.identity.user.service;
 
+import java.util.Locale;
+import java.util.EnumSet;
 import com.dawnrise.identity.auth.activation.event.UserActivationRequestedEvent;
 import com.dawnrise.identity.organization.repository.OrganizationRepository;
 import com.dawnrise.identity.auth.security.AuthorizationContext;
@@ -20,6 +22,7 @@ import com.dawnrise.identity.permission.enums.PermissionCode;
 import com.dawnrise.identity.roleremoval.repository.RoleRemovalRequestRepository;
 import com.dawnrise.identity.user.exception.InvalidUserStatusTransitionException;
 import com.dawnrise.identity.user.policy.UserStatusAuthorizationPolicy;
+import com.dawnrise.identity.user.policy.UserManagementScope;
 import com.dawnrise.identity.user.policy.UserStatusTransitionPolicy;
 import com.dawnrise.identity.user.dto.CreateUserRequest;
 import com.dawnrise.identity.user.dto.UpdateUserProfileRequest;
@@ -65,6 +68,7 @@ public class UserServiceImpl implements UserService {
     private final UserStatusAuthorizationPolicy statusAuthorizationPolicy;
     private final RefreshTokenService refreshTokenService;
     private final SecurityAuditService auditService;
+    private final UserManagementScope managementScope;
 
     public UserServiceImpl(
             UserRepository userRepository,
@@ -79,7 +83,8 @@ public class UserServiceImpl implements UserService {
             UserStatusTransitionPolicy statusTransitionPolicy,
             UserStatusAuthorizationPolicy statusAuthorizationPolicy,
             RefreshTokenService refreshTokenService,
-            SecurityAuditService auditService
+            SecurityAuditService auditService,
+            UserManagementScope managementScope
     ) {
         this.userRepository = userRepository;
         this.organizationRepository = organizationRepository;
@@ -94,6 +99,7 @@ public class UserServiceImpl implements UserService {
         this.statusAuthorizationPolicy = statusAuthorizationPolicy;
         this.refreshTokenService = refreshTokenService;
         this.auditService = auditService;
+        this.managementScope = managementScope;
     }
 
     @Override
@@ -274,6 +280,7 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public UserResponse getUserById(
             Long organizationId,
+            Long viewerUserId,
             Long userId
     ) {
         User user = userRepository
@@ -286,21 +293,71 @@ public class UserServiceImpl implements UserService {
                                 + " in organization: " + organizationId
                 ));
 
+        if (!userId.equals(viewerUserId)
+                && !managementScope.canView(
+                rolesOf(organizationId, viewerUserId),
+                user.getRoles()
+        )) {
+            throw new ResourceNotFoundException(
+                    "User not found with ID: " + userId
+                            + " in organization: " + organizationId
+            );
+        }
+
         return userMapper.toResponse(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<UserResponse> searchUsersByOrganization(
+            Long organizationId,
+            Long viewerUserId,
+            String query,
+            Set<UserRole> roles,
+            Pageable pageable
+    ) {
+        // A search never shows more people than the list itself does.
+        UserManagementScope.View view = managementScope.viewFor(
+                rolesOf(organizationId, viewerUserId)
+        );
+        String text = query == null ? "" : query.trim().toLowerCase(Locale.ROOT)
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+        boolean anyRole = roles == null || roles.isEmpty();
+        return PageResponse.from(userRepository
+                .searchByOrganizationId(
+                        organizationId,
+                        "%" + text + "%",
+                        view == UserManagementScope.View.EVERYONE || view == UserManagementScope.View.STAFF,
+                        view == UserManagementScope.View.EVERYONE || view == UserManagementScope.View.FAMILIES,
+                        anyRole,
+                        anyRole ? EnumSet.allOf(UserRole.class) : roles,
+                        pageable
+                )
+                .map(userMapper::toResponse));
     }
 
     @Override
     @Transactional(readOnly = true)
     public PageResponse<UserResponse> getAllUsersByOrganization(
             Long organizationId,
+            Long viewerUserId,
             Pageable pageable
     ) {
-        Page<UserResponse> userResponsePage = userRepository
-                .findAllByOrganizationId(
-                        organizationId,
-                        pageable
-                )
-                .map(userMapper::toResponse);
+        // Each office sees only the accounts it works with.
+        Page<User> users = switch (managementScope.viewFor(
+                rolesOf(organizationId, viewerUserId)
+        )) {
+            case EVERYONE -> userRepository.findAllByOrganizationId(
+                    organizationId, pageable);
+            case STAFF -> userRepository.findStaffByOrganizationId(
+                    organizationId, pageable);
+            case FAMILIES -> userRepository.findFamiliesByOrganizationId(
+                    organizationId, pageable);
+            case NOBODY -> Page.empty(pageable);
+        };
+        Page<UserResponse> userResponsePage = users.map(userMapper::toResponse);
 
         return PageResponse.from(userResponsePage);
     }
@@ -343,6 +400,15 @@ public class UserServiceImpl implements UserService {
             if (!onboardingAccount) {
                 throw new ProfileChangeNotAllowedException(
                         "Changes to an active user's profile require that user's approval"
+                );
+            }
+
+            if (!managementScope.canOnboard(
+                    rolesOf(organizationId, currentUserId),
+                    user.getRoles()
+            )) {
+                throw new ApprovalNotAllowedException(
+                        "This account is managed by another office"
                 );
             }
         }
@@ -442,6 +508,23 @@ public class UserServiceImpl implements UserService {
 
         if (rolesToAdd.isEmpty() && rolesToRemove.isEmpty()) {
             return userMapper.toResponse(targetUser);
+        }
+
+        Set<UserRole> changedRoles = new HashSet<>(rolesToAdd);
+        changedRoles.addAll(rolesToRemove);
+
+        // Requests for protected roles are decided by their own approvers.
+        boolean changesRoutineRoles = !rolesToRemove.isEmpty()
+                || !roleApprovalPolicy.getRoutineRoles(rolesToAdd).isEmpty();
+
+        if (changesRoutineRoles
+                && (!managementScope.canManage(
+                updater.getRoles(), targetUser.getRoles())
+                || !managementScope.canChangeRoutineRoles(
+                updater.getRoles(), changedRoles))) {
+            throw new InvalidRoleRequestException(
+                    "You cannot change the roles of this account"
+            );
         }
 
         // Separate routine roles from approval-protected roles.
@@ -650,6 +733,24 @@ public class UserServiceImpl implements UserService {
         UserStatus requestedStatus =
                 request.getStatus();
 
+        if (!managementScope.canManage(
+                updater.getRoles(),
+                targetUser.getRoles()
+        )) {
+            throw new ApprovalNotAllowedException(
+                    "This account is managed by a more senior role"
+            );
+        }
+
+        if (requestedStatus == UserStatus.INACTIVE
+                && currentStatus != UserStatus.INACTIVE) {
+            // Closing an account cannot be undone, so one person cannot do it alone.
+            throw new InvalidUserStatusTransitionException(
+                    "Closing an account is permanent and needs two approvals. "
+                            + "Send a closing request instead"
+            );
+        }
+
         if (!statusTransitionPolicy
                 .canTransitionAdministratively(
                         currentStatus,
@@ -685,8 +786,7 @@ public class UserServiceImpl implements UserService {
         User updatedUser =
                 userRepository.save(targetUser);
 
-        if (requestedStatus == UserStatus.SUSPENDED
-                || requestedStatus == UserStatus.INACTIVE) {
+        if (requestedStatus == UserStatus.SUSPENDED) {
             // Disabled accounts must immediately lose all refresh sessions.
             refreshTokenService.revokeAllForUser(
                     targetUser.getId()
@@ -749,6 +849,15 @@ public class UserServiceImpl implements UserService {
                         "Target user not found"
                 ));
 
+        if (!managementScope.canOnboard(
+                requester.getRoles(),
+                targetUser.getRoles()
+        )) {
+            throw new ApprovalNotAllowedException(
+                    "This account is managed by another office"
+            );
+        }
+
         if (targetUser.getStatus()
                 != UserStatus.PENDING_ACTIVATION) {
             throw new InvalidRoleRequestException(
@@ -768,6 +877,12 @@ public class UserServiceImpl implements UserService {
                         targetUser.getId()
                 )
         );
+    }
+
+    private Set<UserRole> rolesOf(Long organizationId, Long userId) {
+        return userRepository.findByOrganizationIdAndId(organizationId, userId)
+                .map(User::getRoles)
+                .orElse(Set.of());
     }
 
     private void requirePermission(

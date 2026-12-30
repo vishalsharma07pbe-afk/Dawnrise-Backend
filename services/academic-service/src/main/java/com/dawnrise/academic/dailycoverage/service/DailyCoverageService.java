@@ -141,7 +141,7 @@ public class DailyCoverageService {
                 WHERE id=:id AND organization_id=:org AND version=:version AND status='CONFIRMED'
                 """).param("id", absenceId).param("org", org).param("version", request.expectedVersion()).update();
         if (changed != 1) throw conflict("Absence is no longer confirmed or was changed by another request");
-        jdbc.sql("UPDATE timetable_daily_cover_proposals p SET status='CANCELLED',version=version+1,updated_at=CURRENT_TIMESTAMP FROM timetable_daily_cover_cases c WHERE c.id=p.case_id AND c.organization_id=:org AND c.absence_id=:absence AND p.status='AWAITING_APPROVAL'")
+        jdbc.sql("UPDATE timetable_daily_cover_proposals p SET status='CANCELLED',version=p.version+1,updated_at=CURRENT_TIMESTAMP FROM timetable_daily_cover_cases c WHERE c.id=p.case_id AND c.organization_id=:org AND c.absence_id=:absence AND p.status='AWAITING_APPROVAL'")
                 .param("org", org).param("absence", absenceId).update();
         jdbc.sql("UPDATE timetable_daily_cover_cases SET status='CANCELLED',version=version+1,updated_at=CURRENT_TIMESTAMP WHERE organization_id=:org AND absence_id=:absence AND status<>'COVERED'")
                 .param("org", org).param("absence", absenceId).update();

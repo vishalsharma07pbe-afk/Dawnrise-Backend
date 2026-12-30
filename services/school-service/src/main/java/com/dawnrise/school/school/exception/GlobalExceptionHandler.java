@@ -2,12 +2,16 @@ package com.dawnrise.school.school.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.ErrorResponse;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.authorization.AuthorizationDeniedException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,6 +45,31 @@ public class GlobalExceptionHandler {
         HttpStatus status=exception instanceof IllegalStateException?HttpStatus.CONFLICT:HttpStatus.BAD_REQUEST;
         return ResponseEntity.status(status).body(new ApiErrorResponse(OffsetDateTime.now(),status.value(),
                 status.getReasonPhrase(),exception.getMessage(),request.getRequestURI(),null));
+    }
+
+    @ExceptionHandler(RestClientException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnavailableService(RestClientException exception,HttpServletRequest request) {
+        LOGGER.warn("Dependent service call failed for {} {}: {}",request.getMethod(),request.getRequestURI(),
+                exception.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ApiErrorResponse(OffsetDateTime.now(),503,
+                HttpStatus.SERVICE_UNAVAILABLE.getReasonPhrase(),"A required school service is unavailable. Please try again shortly.",
+                request.getRequestURI(),null));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleUploadTooLarge(
+            MaxUploadSizeExceededException exception,
+            HttpServletRequest request
+    ) {
+        HttpStatus status = HttpStatus.PAYLOAD_TOO_LARGE;
+        return ResponseEntity.status(status).body(new ApiErrorResponse(
+                OffsetDateTime.now(),
+                status.value(),
+                status.getReasonPhrase(),
+                "The uploaded file is too large",
+                request.getRequestURI(),
+                null
+        ));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
@@ -127,9 +156,9 @@ public class GlobalExceptionHandler {
                 .body(response);
     }
 
-    @ExceptionHandler(AuthorizationDeniedException.class)
+    @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiErrorResponse> handleAuthorizationDeniedException(
-            AuthorizationDeniedException exception,
+            AccessDeniedException exception,
             HttpServletRequest request
     ) {
         ApiErrorResponse response = new ApiErrorResponse(
@@ -164,11 +193,28 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
+    /** A mistake in the request is the caller's to correct, not a server failure. */
+    private static HttpStatus clientErrorStatus(Exception exception) {
+        if (exception instanceof HttpMessageNotReadableException) {
+            return HttpStatus.BAD_REQUEST;
+        }
+        return exception instanceof ErrorResponse error && error.getStatusCode().is4xxClientError()
+                ? HttpStatus.resolve(error.getStatusCode().value())
+                : null;
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleException(
             Exception exception,
             HttpServletRequest request
     ) {
+        HttpStatus clientError = clientErrorStatus(exception);
+        if (clientError != null) {
+            return ResponseEntity.status(clientError).body(new ApiErrorResponse(
+                    OffsetDateTime.now(), clientError.value(), clientError.getReasonPhrase(),
+                    "Request contains a missing or invalid value", request.getRequestURI(), null));
+        }
+
         LOGGER.error(
                 "Unhandled error for {} {}",
                 request.getMethod(),

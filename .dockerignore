@@ -1,0 +1,8 @@
+**
+!services/*/.mvn/**
+!services/*/mvnw
+!services/*/pom.xml
+!services/*/src/main/**
+**/*.pem
+**/*.key
+**/application-local.*

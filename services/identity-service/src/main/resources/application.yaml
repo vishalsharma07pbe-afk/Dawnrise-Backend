@@ -41,9 +41,16 @@ spring:
     name: identity-service
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/identity_service_db
-    username: identity_service_user
+    url: ${IDENTITY_DB_URL:jdbc:postgresql://localhost:5432/identity_service_db}
+    username: ${IDENTITY_DB_USERNAME:identity_service_user}
     password: ${IDENTITY_DB_PASSWORD}
+    # Audit entries are saved on a second connection while the first is still in use.
+    # Keep more connections than web threads (server.tomcat.threads.max), or a busy
+    # morning can leave every request waiting for a second connection.
+    hikari:
+      maximum-pool-size: ${IDENTITY_DB_POOL_SIZE:40}
+      minimum-idle: 5
+      connection-timeout: 10000
 
   jpa:
     hibernate:
@@ -70,10 +77,23 @@ spring:
 
 server:
   port: 8081
+  tomcat:
+    threads:
+      max: ${IDENTITY_WEB_THREADS:30}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  health:
+    # A mail outage must not make the whole service look unhealthy.
+    mail:
+      enabled: false
 
 jwt:
-  private-key: classpath:keys/private.pem
-  public-key: classpath:keys/public.pem
+  private-key: ${IDENTITY_JWT_PRIVATE_KEY_LOCATION:classpath:keys/private.pem}
+  public-key: ${IDENTITY_JWT_PUBLIC_KEY_LOCATION:classpath:keys/public.pem}
   access-token-expiration: 900
 
 security:
