@@ -31,6 +31,35 @@ The containers run as user `10001`, which must be able to read the private key.
 Set `PLATFORM_BOOTSTRAP_ENABLED=true` with the bootstrap details for the first
 start to receive the super admin's activation email, then set it back to `false`.
 
+## Hands-free voice mode
+
+Vini works without any set-up: the app itself knows each role's tasks and the names
+on the screen. For freely spoken sentences, add the platform's own language model:
+
+```bash
+# in .env: VOICE_MODEL_URL=http://voice-model:11434
+docker compose --profile web --profile voice up -d
+docker compose exec voice-model ollama pull qwen2.5:7b
+```
+
+- The model needs about 6 GB of memory for itself. On a graphics card an answer takes
+  about a second; on a processor alone several seconds, which can pass the 8-second
+  limit (`VOICE_MODEL_TIMEOUT`). Vini then says it did not understand.
+- school-service sends it the sentence and the names on the person's screen, which can
+  include pupils' names. An address outside your own network is refused at start-up,
+  and sentences are never logged or stored.
+- The same model answers general knowledge questions, worded for children. It gets the
+  question alone and has no internet, so Vini adds a note to answers that can change,
+  such as a population, and gives no news, weather or scores. Switch this off
+  with `VOICE_GENERAL_QUESTIONS=false`.
+- Who holds an office now comes from a short list in school-service's
+  `application.yaml`, checked on 30 December 2026. For any other office Vini says it is
+  not sure. After an election, set the new list with `VOICE_OFFICE_HOLDERS`.
+- Dawnrise never receives sound. The browser turns speech into words: on the device in
+  current desktop Chrome and Edge, at Apple or Google in Safari and on phones. For
+  those, `VOICE_ONLINE_SPEECH` allows listening never (`OFF`), after a tap (`TAP`) or
+  always (`ALWAYS`). Ask your schools before choosing `ALWAYS`.
+
 ## Before real schools use it
 
 - Put an HTTPS proxy or load balancer in front of both web apps and set

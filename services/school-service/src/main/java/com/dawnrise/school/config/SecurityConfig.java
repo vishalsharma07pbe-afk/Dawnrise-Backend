@@ -15,6 +15,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import com.dawnrise.school.school.config.SchoolProperties;
+import com.dawnrise.school.voice.VoiceProperties;
 import com.dawnrise.school.security.InternalServiceAuthenticationFilter;
 import com.dawnrise.school.security.InternalServiceErrorResponseWriter;
 import com.dawnrise.school.security.InternalServiceSecurityProperties;
@@ -31,6 +32,7 @@ import java.util.LinkedHashSet;
 @EnableMethodSecurity
 @EnableConfigurationProperties({
         SchoolProperties.class,
+        VoiceProperties.class,
         InternalServiceSecurityProperties.class
 })
 public class SecurityConfig {
