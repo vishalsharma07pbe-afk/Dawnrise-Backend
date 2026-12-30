@@ -40,3 +40,6 @@ services/identity-service/src/main/resources/keys/public.pem
 
 # Deployment secrets
 deploy/secrets/
+
+# State and logs of scripts/dawnrise
+.dawnrise/
