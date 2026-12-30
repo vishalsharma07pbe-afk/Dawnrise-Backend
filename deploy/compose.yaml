@@ -1,0 +1,149 @@
+# Production-style stack. See deploy/README.md before using it.
+# Only the two web apps are published; put HTTPS in front of them.
+name: dawnrise
+
+x-service: &service
+  restart: unless-stopped
+  networks: [internal]
+  security_opt: ["no-new-privileges:true"]
+  secrets: [jwt_public_key]
+
+x-service-env: &service-env
+  IDENTITY_JWT_PUBLIC_KEY_LOCATION: file:/run/secrets/jwt_public_key
+  IDENTITY_SERVICE_BASE_URL: http://identity-service:8081
+  SCHOOL_SERVICE_BASE_URL: http://school-service:8080
+  ACADEMIC_SERVICE_BASE_URL: http://academic-service:8082
+  IDENTITY_INTERNAL_API_KEY: ${IDENTITY_INTERNAL_API_KEY:?required}
+  SCHOOL_INTERNAL_API_KEY: ${SCHOOL_INTERNAL_API_KEY:?required}
+  ACADEMIC_INTERNAL_API_KEY: ${ACADEMIC_INTERNAL_API_KEY:?required}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    networks: [internal]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?required}
+      SCHOOL_SERVICE_DB_PASSWORD: ${SCHOOL_SERVICE_DB_PASSWORD:?required}
+      ACADEMIC_SERVICE_DB_PASSWORD: ${ACADEMIC_SERVICE_DB_PASSWORD:?required}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/create-databases.sh:/docker-entrypoint-initdb.d/create-databases.sh:ro
+    healthcheck:
+      # TCP, because the first-run setup server listens only on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d academic_service_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  identity-service:
+    <<: *service
+    image: ${IDENTITY_IMAGE:-dawnrise/identity-service:latest}
+    build:
+      context: ..
+      args: { SERVICE: identity-service, SERVICE_PORT: "8081" }
+    depends_on:
+      postgres: { condition: service_healthy }
+    secrets: [jwt_public_key, jwt_private_key]
+    environment:
+      <<: *service-env
+      IDENTITY_JWT_PRIVATE_KEY_LOCATION: file:/run/secrets/jwt_private_key
+      IDENTITY_DB_URL: ${IDENTITY_DB_URL:-jdbc:postgresql://postgres:5432/identity_service_db}
+      IDENTITY_DB_USERNAME: ${IDENTITY_DB_USERNAME:-identity_service_user}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?required}
+      # Sign-in cookies must only ever travel over HTTPS.
+      REFRESH_COOKIE_SECURE: "true"
+      PLATFORM_REFRESH_COOKIE_SECURE: "true"
+      ACTIVATION_BASE_URL: ${SCHOOL_APP_URL:?required}/activate
+      PASSWORD_RESET_BASE_URL: ${SCHOOL_APP_URL:?required}/reset-password
+      PLATFORM_ACTIVATION_BASE_URL: ${WEBSITE_URL:?required}/platform/activate
+      PLATFORM_PASSWORD_RESET_BASE_URL: ${WEBSITE_URL:?required}/platform/reset-password
+      ACTIVATION_EMAIL_FROM: ${EMAIL_FROM:?required}
+      PLATFORM_ACTIVATION_EMAIL_FROM: ${EMAIL_FROM:?required}
+      PASSWORD_RESET_EMAIL_FROM: ${EMAIL_FROM:?required}
+      MAIL_HOST: ${MAIL_HOST:?required}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_STARTTLS_ENABLE: ${MAIL_STARTTLS_ENABLE:-true}
+      PLATFORM_BOOTSTRAP_ENABLED: ${PLATFORM_BOOTSTRAP_ENABLED:-false}
+      PLATFORM_BOOTSTRAP_USERNAME: ${PLATFORM_BOOTSTRAP_USERNAME:-}
+      PLATFORM_BOOTSTRAP_FIRST_NAME: ${PLATFORM_BOOTSTRAP_FIRST_NAME:-}
+      PLATFORM_BOOTSTRAP_LAST_NAME: ${PLATFORM_BOOTSTRAP_LAST_NAME:-}
+      PLATFORM_BOOTSTRAP_EMAIL: ${PLATFORM_BOOTSTRAP_EMAIL:-}
+      IDENTITY_NOTIFICATION_SMS_ENABLED: ${IDENTITY_NOTIFICATION_SMS_ENABLED:-false}
+      MSG91_AUTH_KEY: ${MSG91_AUTH_KEY:-}
+      MSG91_TEMPLATE_SCHOOL_ANNOUNCEMENT: ${MSG91_TEMPLATE_SCHOOL_ANNOUNCEMENT:-}
+
+  school-service:
+    <<: *service
+    image: ${SCHOOL_IMAGE:-dawnrise/school-service:latest}
+    build:
+      context: ..
+      args: { SERVICE: school-service, SERVICE_PORT: "8080" }
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      <<: *service-env
+      SCHOOL_SERVICE_DB_URL: ${SCHOOL_SERVICE_DB_URL:-jdbc:postgresql://postgres:5432/school_service_db}
+      SCHOOL_SERVICE_DB_USERNAME: ${SCHOOL_SERVICE_DB_USERNAME:-school_service_user}
+      SCHOOL_SERVICE_DB_PASSWORD: ${SCHOOL_SERVICE_DB_PASSWORD:?required}
+      SCHOOL_DEFAULT_TIME_ZONE: ${SCHOOL_DEFAULT_TIME_ZONE:-Asia/Kolkata}
+
+  academic-service:
+    <<: *service
+    image: ${ACADEMIC_IMAGE:-dawnrise/academic-service:latest}
+    build:
+      context: ..
+      args: { SERVICE: academic-service, SERVICE_PORT: "8082" }
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      <<: *service-env
+      ACADEMIC_SERVICE_DB_URL: ${ACADEMIC_SERVICE_DB_URL:-jdbc:postgresql://postgres:5432/academic_service_db}
+      ACADEMIC_SERVICE_DB_USERNAME: ${ACADEMIC_SERVICE_DB_USERNAME:-academic_service_user}
+      ACADEMIC_SERVICE_DB_PASSWORD: ${ACADEMIC_SERVICE_DB_PASSWORD:?required}
+
+  website:
+    profiles: [web]
+    image: ${WEBSITE_IMAGE:-dawnrise/website:latest}
+    build:
+      context: ${WEBSITE_SOURCE:-../../dawnrise-web}
+      args:
+        VITE_DAWNRISE_SCHOOLS_URL: ${SCHOOL_APP_URL:?required}/login
+    restart: unless-stopped
+    networks: [internal, public]
+    depends_on: [identity-service, school-service]
+    environment: &web-env
+      IDENTITY_UPSTREAM: http://identity-service:8081
+      SCHOOL_UPSTREAM: http://school-service:8080
+      TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-127.0.0.1/32}
+    ports: ["${WEBSITE_BIND:-127.0.0.1:8088}:8080"]
+
+  school-app:
+    profiles: [web]
+    image: ${SCHOOL_APP_IMAGE:-dawnrise/school-app:latest}
+    build:
+      context: ${SCHOOL_APP_SOURCE:-../../dawnrise-frontend}
+    restart: unless-stopped
+    networks: [internal, public]
+    depends_on: [identity-service, school-service, academic-service]
+    environment:
+      <<: *web-env
+      ACADEMIC_UPSTREAM: http://academic-service:8082
+    ports: ["${SCHOOL_APP_BIND:-127.0.0.1:8089}:8080"]
+
+networks:
+  internal:
+  public:
+
+volumes:
+  postgres-data:
+
+secrets:
+  jwt_private_key:
+    file: ${JWT_PRIVATE_KEY_FILE:-./secrets/jwt-private.pem}
+  jwt_public_key:
+    file: ${JWT_PUBLIC_KEY_FILE:-./secrets/jwt-public.pem}
