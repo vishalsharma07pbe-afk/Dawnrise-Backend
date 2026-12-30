@@ -87,6 +87,19 @@ public class StudentEnrollmentController {
                 ));
     }
 
+    @GetMapping("/student-enrollments/enrolled-student-ids")
+    @PreAuthorize("""
+            @academicTenantSecurity.hasOrganization(authentication)
+            and hasAuthority('STUDENT_ENROLLMENT_CREATE')
+            """)
+    public ResponseEntity<List<Long>> getEnrolledStudentIds(
+            @PathVariable @Positive long academicYearId,
+            JwtAuthenticationToken authentication
+    ) {
+        return ResponseEntity.ok(enrollmentService.getEnrolledStudentIds(
+                organizationId(authentication), academicYearId));
+    }
+
     @GetMapping("/student-enrollments/{enrollmentId}")
     @PreAuthorize("""
             @academicTenantSecurity.hasOrganization(authentication)
