@@ -125,7 +125,7 @@ public class AdmissionService {
     @Transactional
     public ApplicationDetail linkStudent(OperationsActor actor, long id, StudentLinkInput input) {
         long org = actor.organizationId();
-        PeopleDirectory.Person student = people.requireStudent(org, input.studentUserId());
+        PeopleDirectory.Person student = people.requireStudentOrInvited(org, input.studentUserId());
         ApplicationView current = find(org, id, true);
         OperationsSupport.requireVersion(current.version(), input.expectedVersion());
         if (!current.status().equals("CONFIRMED")) {

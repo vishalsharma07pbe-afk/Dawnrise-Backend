@@ -38,6 +38,12 @@ public class PeopleDirectory {
         return require(organizationId, Kind.STUDENT, userId, "Choose an active student from this school");
     }
 
+    /** A new student can be linked to their admission before they have set a password. */
+    public Person requireStudentOrInvited(long organizationId, long userId) {
+        return find(organizationId, new SearchRequest(Kind.STUDENT, null, Set.of(userId), 1, true)).stream().findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Choose a student from this school"));
+    }
+
     public Person requireStaff(long organizationId, long userId) {
         return require(organizationId, Kind.STAFF, userId, "Choose an active member of staff from this school");
     }
@@ -108,7 +114,11 @@ public class PeopleDirectory {
         return people == null ? List.of() : List.of(people);
     }
 
-    record SearchRequest(Kind kind, String query, Set<Long> userIds, int limit) {}
+    record SearchRequest(Kind kind, String query, Set<Long> userIds, int limit, boolean includeInvited) {
+        SearchRequest(Kind kind, String query, Set<Long> userIds, int limit) {
+            this(kind, query, userIds, limit, false);
+        }
+    }
 
     public record Person(long userId, String displayName, String username) {}
 
