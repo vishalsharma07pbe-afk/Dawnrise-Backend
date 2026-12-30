@@ -59,6 +59,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.ErrorResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -339,11 +340,26 @@ public class GlobalExceptionHandler {
         return response(status, exception.getReason() == null ? status.getReasonPhrase() : exception.getReason(), request, null);
     }
 
+    /** A mistake in the request is the caller's to correct, not a server failure. */
+    private static HttpStatus clientErrorStatus(Exception exception) {
+        if (exception instanceof HttpMessageNotReadableException) {
+            return HttpStatus.BAD_REQUEST;
+        }
+        return exception instanceof ErrorResponse error && error.getStatusCode().is4xxClientError()
+                ? HttpStatus.resolve(error.getStatusCode().value())
+                : null;
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleUnexpectedException(
             Exception exception,
             HttpServletRequest request
     ) {
+        HttpStatus clientError = clientErrorStatus(exception);
+        if (clientError != null) {
+            return response(clientError, "Request contains a missing or invalid value", request, null);
+        }
+
         LOGGER.error(
                 "Unhandled error for {} {}",
                 request.getMethod(),

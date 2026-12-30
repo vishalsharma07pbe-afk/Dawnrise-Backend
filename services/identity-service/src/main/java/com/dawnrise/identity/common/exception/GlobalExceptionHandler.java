@@ -12,6 +12,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.ErrorResponse;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -498,11 +500,27 @@ public class GlobalExceptionHandler {
                 .body(response);
     }
 
+    /** A mistake in the request is the caller's to correct, not a server failure. */
+    private static HttpStatus clientErrorStatus(Exception exception) {
+        if (exception instanceof HttpMessageNotReadableException) {
+            return HttpStatus.BAD_REQUEST;
+        }
+        return exception instanceof ErrorResponse error && error.getStatusCode().is4xxClientError()
+                ? HttpStatus.resolve(error.getStatusCode().value())
+                : null;
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleException(
             Exception exception,
             HttpServletRequest request
     ) {
+        HttpStatus clientError = clientErrorStatus(exception);
+        if (clientError != null) {
+            return ResponseEntity.status(clientError).body(createErrorResponse(
+                    clientError, "Request contains a missing or invalid value", request.getRequestURI(), null));
+        }
+
         LOGGER.error(
                 "Unhandled error for {} {}",
                 request.getMethod(),
