@@ -7,10 +7,17 @@ public record StudentAttendanceOfflineDraftRosterEntry(
         Long studentUserId,
         String rollNumber,
         Long existingRecordVersion,
-        AttendanceStatus approvedLeaveStatus
+        AttendanceStatus approvedLeaveStatus,
+        String studentName
 ) {
     public StudentAttendanceOfflineDraftRosterEntry(Long studentEnrollmentId, Long studentUserId,
                                                     String rollNumber, Long existingRecordVersion) {
-        this(studentEnrollmentId, studentUserId, rollNumber, existingRecordVersion, null);
+        this(studentEnrollmentId, studentUserId, rollNumber, existingRecordVersion, null, null);
+    }
+
+    public StudentAttendanceOfflineDraftRosterEntry(Long studentEnrollmentId, Long studentUserId,
+                                                    String rollNumber, Long existingRecordVersion,
+                                                    AttendanceStatus approvedLeaveStatus) {
+        this(studentEnrollmentId, studentUserId, rollNumber, existingRecordVersion, approvedLeaveStatus, null);
     }
 }

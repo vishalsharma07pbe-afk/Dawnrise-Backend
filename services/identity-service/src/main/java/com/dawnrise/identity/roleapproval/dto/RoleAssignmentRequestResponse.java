@@ -17,6 +17,8 @@ public class RoleAssignmentRequestResponse {
     private OffsetDateTime completedAt;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
+    private String targetUserName;
+    private String requestedByUserName;
 
     public RoleAssignmentRequestResponse() {
     }
@@ -83,5 +85,19 @@ public class RoleAssignmentRequestResponse {
 
     public OffsetDateTime getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getTargetUserName() {
+        return targetUserName;
+    }
+
+    public String getRequestedByUserName() {
+        return requestedByUserName;
+    }
+
+    public RoleAssignmentRequestResponse withNames(String targetUserName, String requestedByUserName) {
+        this.targetUserName = targetUserName;
+        this.requestedByUserName = requestedByUserName;
+        return this;
     }
 }

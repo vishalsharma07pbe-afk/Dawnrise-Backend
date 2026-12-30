@@ -345,7 +345,7 @@ public class LearningService {
     }
 
     public List<ReviewQueueItem> reviewQueue(long organizationId,long teacherId) {
-        return db.sql("""
+        List<ReviewQueueItem> items=db.sql("""
                 SELECT p.id,p.title,p.due_at,r.student_user_id,r.submitted_at,r.version
                 FROM learning_reviews r JOIN learning_posts p ON p.id=r.post_id AND p.organization_id=r.organization_id
                 WHERE r.organization_id=:org AND p.teacher_user_id=:teacher AND r.status='READY_FOR_REVIEW'
@@ -353,6 +353,8 @@ public class LearningService {
                 """).param("org",organizationId).param("teacher",teacherId)
                 .query((rs,n)->new ReviewQueueItem(rs.getLong(1),rs.getString(2),rs.getObject(3,OffsetDateTime.class),
                         rs.getLong(4),rs.getObject(5,OffsetDateTime.class),rs.getLong(6))).list();
+        Map<Long,String> names=studentNames(organizationId,items.stream().map(ReviewQueueItem::studentUserId).collect(java.util.stream.Collectors.toSet()));
+        return items.stream().map(item->item.withStudentName(names.get(item.studentUserId()))).toList();
     }
 
     @Transactional

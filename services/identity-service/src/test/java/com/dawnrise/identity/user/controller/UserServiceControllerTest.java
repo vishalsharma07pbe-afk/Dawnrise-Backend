@@ -211,6 +211,19 @@ public class UserServiceControllerTest {
     }
 
     @Test
+    void getAllUsers_whenFiltered_searchesByNameAndRole() throws Exception {
+        PageResponse<UserResponse> found = new PageResponse<>(
+                List.of(response(11L, 1L, "student01")), 0, 20, 1, 1, true, true, false);
+        when(userService.searchUsersByOrganization(
+                eq(1L), eq("asha"), eq(java.util.Set.of(com.dawnrise.identity.user.enums.UserRole.STUDENT)),
+                any(Pageable.class))).thenReturn(found);
+
+        mockMvc.perform(get(BASE_URL, 1L).param("query", "asha").param("role", "STUDENT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(11));
+    }
+
+    @Test
     void getAllUsers_whenUsersExist_returnsPageResponse() throws Exception {
         UserResponse firstUser = response(10L, 1L, "teacher01");
         UserResponse secondUser = response(11L, 1L, "student01");

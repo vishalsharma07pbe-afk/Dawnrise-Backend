@@ -26,6 +26,10 @@ import com.dawnrise.identity.roleapproval.dto.RoleAssignmentApprovalResponse;
 import com.dawnrise.identity.roleapproval.dto.RoleAssignmentRequestDetailsResponse;
 import com.dawnrise.identity.roleapproval.mapper.RoleAssignmentApprovalMapper;
 import com.dawnrise.identity.roleapproval.repository.RoleAssignmentApprovalRepository;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import com.dawnrise.identity.roleapproval.entity.RoleAssignmentApproval;
 import java.util.List;
 import com.dawnrise.identity.roleapproval.exception.InvalidApprovalStateException;
 import com.dawnrise.identity.securityaudit.enums.SecurityAuditAction;
@@ -215,10 +219,16 @@ public class RoleAssignmentRequestServiceImpl implements RoleAssignmentRequestSe
                                 pageable
                         );
 
+        Map<Long, String> names = userNames(
+                organizationId,
+                actionableRequests.getContent().stream()
+                        .flatMap(request -> Stream.of(
+                                request.getUserId(),
+                                request.getRequestedByUserId()
+                        ))
+        );
         Page<RoleAssignmentRequestResponse> responsePage =
-                actionableRequests.map(
-                        requestMapper::toResponse
-                );
+                actionableRequests.map(request -> named(request, names));
 
         return PageResponse.from(responsePage);
     }
@@ -271,15 +281,25 @@ public class RoleAssignmentRequestServiceImpl implements RoleAssignmentRequestSe
             );
         }
 
-        List<RoleAssignmentApprovalResponse> approvalHistory =
-                approvalRepository
-                        .findAllByRequestIdOrderByDecidedAtAsc(requestId)
-                        .stream()
-                        .map(approvalMapper::toResponse)
-                        .toList();
+        List<RoleAssignmentApproval> approvals = approvalRepository
+                .findAllByRequestIdOrderByDecidedAtAsc(requestId);
+        Map<Long, String> names = userNames(
+                organizationId,
+                Stream.concat(
+                        Stream.of(
+                                roleRequest.getUserId(),
+                                roleRequest.getRequestedByUserId()
+                        ),
+                        approvals.stream().map(RoleAssignmentApproval::getApproverUserId)
+                )
+        );
+        List<RoleAssignmentApprovalResponse> approvalHistory = approvals.stream()
+                .map(approval -> approvalMapper.toResponse(approval)
+                        .withApproverName(names.get(approval.getApproverUserId())))
+                .toList();
 
         return new RoleAssignmentRequestDetailsResponse(
-                requestMapper.toResponse(roleRequest),
+                named(roleRequest, names),
                 approvalHistory
         );
     }
@@ -333,6 +353,30 @@ public class RoleAssignmentRequestServiceImpl implements RoleAssignmentRequestSe
                 )
         );
         return requestMapper.toResponse(roleRequest);
+    }
+
+    private RoleAssignmentRequestResponse named(
+            RoleAssignmentRequest request,
+            Map<Long, String> names
+    ) {
+        return requestMapper.toResponse(request).withNames(
+                names.get(request.getUserId()),
+                names.get(request.getRequestedByUserId())
+        );
+    }
+
+    private Map<Long, String> userNames(Long organizationId, Stream<Long> userIds) {
+        Set<Long> ids = userIds.filter(Objects::nonNull).collect(Collectors.toSet());
+        if (ids.isEmpty()) return Map.of();
+        return userRepository.findAllByOrganizationIdAndIdIn(organizationId, ids).stream()
+                .collect(Collectors.toMap(User::getId, user -> displayName(user)));
+    }
+
+    private static String displayName(User user) {
+        return Stream.of(user.getFirstName(), user.getLastName())
+                .filter(part -> part != null && !part.isBlank())
+                .map(String::trim)
+                .collect(Collectors.joining(" "));
     }
 
     private void requirePermission(

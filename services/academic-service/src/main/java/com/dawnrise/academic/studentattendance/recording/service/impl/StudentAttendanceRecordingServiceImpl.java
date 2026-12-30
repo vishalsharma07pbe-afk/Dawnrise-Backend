@@ -1,5 +1,6 @@
 package com.dawnrise.academic.studentattendance.recording.service.impl;
 
+import com.dawnrise.academic.studentenrollment.integration.identity.StudentNameDirectory;
 import com.dawnrise.academic.academiccalendar.entity.AcademicCalendarDay;
 import com.dawnrise.academic.academiccalendar.enums.AttendanceRequirement;
 import com.dawnrise.academic.academiccalendar.repository.AcademicCalendarDayRepository;
@@ -77,6 +78,12 @@ public class StudentAttendanceRecordingServiceImpl
     private final StudentAttendanceNotificationOutboxService notificationOutboxService;
     private final Clock clock;
     private StudentLeaveAttendanceProjectionService leaveProjections;
+    private StudentNameDirectory studentNames;
+
+    @Autowired(required = false)
+    void setStudentNames(StudentNameDirectory studentNames) {
+        this.studentNames = studentNames;
+    }
 
     @Autowired(required = false)
     void setLeaveProjections(StudentLeaveAttendanceProjectionService leaveProjections) {
@@ -160,6 +167,8 @@ public class StudentAttendanceRecordingServiceImpl
                 .orElseGet(Map::of);
         Map<Long, AttendanceStatus> approvedLeave = leaveProjections == null ? Map.of()
                 : leaveProjections.approvedForSectionDate(organizationId, academicYearId, gradeLevelId, sectionId, attendanceDate);
+        Map<Long, String> names = studentNames == null ? Map.of()
+                : studentNames.names(organizationId, roster.stream().map(StudentEnrollment::getStudentUserId).toList());
         return new StudentAttendanceOfflineDraftSnapshot(
                 existingSession.map(StudentAttendanceSession::getVersion).orElse(null),
                 roster.stream()
@@ -168,7 +177,8 @@ public class StudentAttendanceRecordingServiceImpl
                                 enrollment.getStudentUserId(),
                                 enrollment.getRollNumber(),
                                 recordVersions.get(enrollment.getId()),
-                                approvedLeave.get(enrollment.getStudentUserId())
+                                approvedLeave.get(enrollment.getStudentUserId()),
+                                names.get(enrollment.getStudentUserId())
                         ))
                         .toList()
         );

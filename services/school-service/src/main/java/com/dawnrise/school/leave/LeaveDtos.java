@@ -62,7 +62,14 @@ public final class LeaveDtos {
             RequestKind kind, LocalDate startDate, LocalDate endDate, LocalTime startTime, LocalTime endTime,
             HalfDayPeriod halfDayPeriod, BigDecimal units, String reason, String documentName,
             String status, int currentApprovalStep, long version, OffsetDateTime createdAt,
-            List<ApprovalView> approvals) {}
+            List<ApprovalView> approvals, String requesterName) {
+        public RequestView(long id, long requesterUserId, long leaveTypeId, String leaveTypeName, RequestKind kind, LocalDate startDate, LocalDate endDate, LocalTime startTime, LocalTime endTime, HalfDayPeriod halfDayPeriod, BigDecimal units, String reason, String documentName, String status, int currentApprovalStep, long version, OffsetDateTime createdAt, List<ApprovalView> approvals) {
+            this(id, requesterUserId, leaveTypeId, leaveTypeName, kind, startDate, endDate, startTime, endTime, halfDayPeriod, units, reason, documentName, status, currentApprovalStep, version, createdAt, approvals, null);
+        }
+        public RequestView withRequesterName(String value) {
+            return new RequestView(id, requesterUserId, leaveTypeId, leaveTypeName, kind, startDate, endDate, startTime, endTime, halfDayPeriod, units, reason, documentName, status, currentApprovalStep, version, createdAt, approvals, value);
+        }
+}
 
     public record Preview(BigDecimal workingDays, BigDecimal projectedAvailable, boolean sufficient,
                           List<LocalDate> excludedDates) {}

@@ -70,6 +70,24 @@ public interface UserRepository extends JpaRepository<User, Long> {
     );
 
     @Query("""
+            select user
+            from User user
+            where user.organizationId = :organizationId
+                and lower(concat(user.firstName, ' ', coalesce(user.lastName, ''), ' ', user.username))
+                    like :pattern escape '!'
+                and (:anyRole = true or exists (
+                    select 1 from User holder join holder.roles heldRole
+                    where holder = user and heldRole in :roles))
+            """)
+    Page<User> searchByOrganizationId(
+            @Param("organizationId") Long organizationId,
+            @Param("pattern") String pattern,
+            @Param("anyRole") boolean anyRole,
+            @Param("roles") Collection<UserRole> roles,
+            Pageable pageable
+    );
+
+    @Query("""
             select count(user)
             from User user
             join user.roles role

@@ -1,5 +1,7 @@
 package com.dawnrise.identity.user.service;
 
+import java.util.Locale;
+import java.util.EnumSet;
 import com.dawnrise.identity.auth.activation.event.UserActivationRequestedEvent;
 import com.dawnrise.identity.organization.repository.OrganizationRepository;
 import com.dawnrise.identity.auth.security.AuthorizationContext;
@@ -287,6 +289,30 @@ public class UserServiceImpl implements UserService {
                 ));
 
         return userMapper.toResponse(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<UserResponse> searchUsersByOrganization(
+            Long organizationId,
+            String query,
+            Set<UserRole> roles,
+            Pageable pageable
+    ) {
+        String text = query == null ? "" : query.trim().toLowerCase(Locale.ROOT)
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+        boolean anyRole = roles == null || roles.isEmpty();
+        return PageResponse.from(userRepository
+                .searchByOrganizationId(
+                        organizationId,
+                        "%" + text + "%",
+                        anyRole,
+                        anyRole ? EnumSet.allOf(UserRole.class) : roles,
+                        pageable
+                )
+                .map(userMapper::toResponse));
     }
 
     @Override

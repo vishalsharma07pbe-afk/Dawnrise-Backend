@@ -178,6 +178,42 @@ class ResultSubjectSheetServiceTest {
     }
 
     @Test
+    void saveMarksKeepsAPartlyFilledDraft() {
+        ResultSubjectSheet sheet = sheet(ResultSubjectSheetStatus.DRAFT);
+        ResultSubjectMark present = mark(31, 30, 11, 21, "A001");
+        ResultSubjectMark absent = mark(32, 30, 12, 22, "A002");
+        when(sheets.findByIdAndOrganizationIdForUpdate(30L, 1L))
+                .thenReturn(Optional.of(sheet));
+        when(assessments.findByIdAndExaminationIdAndAcademicYearIdAndOrganizationId(
+                6L, 3L, 2L, 1L)).thenReturn(Optional.of(assessment));
+        when(academicYears.findByIdAndOrganizationId(2L, 1L)).thenReturn(Optional.of(year));
+        when(teacherAssignments.existsByOrganizationIdAndAcademicYearIdAndGradeLevelIdAndSectionIdAndGradeLevelSubjectIdAndTeacherUserIdAndAssignmentType(
+                1L, 2L, 4L, 7L, 5L, 100L, TeacherAssignmentType.SUBJECT_TEACHER))
+                .thenReturn(true);
+        when(marks.findAllBySubjectSheetIdForUpdate(30L))
+                .thenReturn(List.of(present, absent));
+        when(marks.findAllBySubjectSheetIdOrderByRollNumberSnapshotAscIdAsc(30L))
+                .thenReturn(List.of(present, absent));
+        SaveResultSubjectMarksRequest request = new SaveResultSubjectMarksRequest(
+                0L,
+                List.of(
+                        new ResultSubjectMarkEntryRequest(11L, false,
+                                BigDecimal.TEN, 0L),
+                        new ResultSubjectMarkEntryRequest(12L, false,
+                                null, 0L)
+                ));
+
+        var response = service.saveMarks(1, 100, 30, request);
+
+        assertEquals(BigDecimal.TEN, response.marks().get(0).marksObtained());
+        assertEquals(false, response.marks().get(0).absent());
+        assertEquals(null, response.marks().get(1).marksObtained());
+        assertEquals(false, response.marks().get(1).absent());
+        assertEquals(false, absent.isComplete());
+        verify(marks).saveAllAndFlush(List.of(present, absent));
+    }
+
+    @Test
     void classTeacherApprovesSubmittedSheet() {
         ResultSubjectSheet sheet = sheet(ResultSubjectSheetStatus.DRAFT);
         sheet.submit(100);
