@@ -215,11 +215,14 @@ SELECT b + t.n, org, t.code, t.name, date_trunc('year', current_date)::date - 36
 FROM demo_schools, (VALUES (1, 'CASUAL', 'Casual leave', 12), (2, 'SICK', 'Sick leave', 10), (3, 'EARNED', 'Earned leave', 15)) AS t(n, code, name, days);
 INSERT INTO staff_leave_approver_mappings(organization_id, staff_category, stage, approver_user_id)
 SELECT org, m.category, m.stage, u + m.n FROM demo_schools, (VALUES ('TEACHING', 'ACADEMIC_HEAD', 3), ('TEACHING', 'PRINCIPAL', 2), ('NON_TEACHING', 'HR', 8), ('NON_TEACHING', 'PRINCIPAL', 2)) AS m(category, stage, n);
+INSERT INTO staff_leave_approver_mappings(organization_id, staff_category, stage, approver_user_id, subject_user_id)
+SELECT org, 'NON_TEACHING', 'ADMINISTRATIVE_AUTHORITY', u + 1, u + 8 FROM demo_schools;
 CREATE TEMP TABLE demo_leave ON COMMIT DROP AS
 SELECT s.*, l.*, s.b + l.k AS id, s.u + l.staff AS person FROM demo_schools s, (VALUES
     (1, 21, 1, 7, 2, 'PENDING', 'Family function', 3, 'PENDING', 2, 'WAITING'), (2, 22, 2, -12, 2, 'APPROVED', 'Fever', 3, 'APPROVED', 2, 'APPROVED'), (3, 23, 1, 14, 1, 'PENDING', 'Personal work', 3, 'APPROVED', 2, 'PENDING'),
     (4, 24, 3, -30, 3, 'REJECTED', 'Travel', 3, 'APPROVED', 2, 'REJECTED'), (5, 9, 1, 5, 1, 'PENDING', 'Bank work', 8, 'PENDING', 2, 'WAITING'), (6, 11, 2, -8, 1, 'APPROVED', 'Unwell', 8, 'APPROVED', 2, 'APPROVED'),
-    (7, 17, 1, 9, 2, 'PENDING', 'Village visit', 8, 'APPROVED', 2, 'PENDING')) AS l(k, staff, kind, first_day, days, status, reason, step1, state1, step2, state2)
+    (7, 17, 1, 9, 2, 'PENDING', 'Village visit', 8, 'APPROVED', 2, 'PENDING'),
+    (8, 8, 1, 6, 1, 'PENDING', 'Personal work', 1, 'PENDING', 2, 'WAITING')) AS l(k, staff, kind, first_day, days, status, reason, step1, state1, step2, state2)
 UNION ALL
 SELECT s.*, 20 + p.n, p.n, 3, -60 - p.n, 1, 'APPROVED', 'Family matter', CASE WHEN p.n IN (2, 3, 8) THEN 1 WHEN p.role = 'TEACHER' THEN 3 ELSE 8 END, 'APPROVED',
        CASE p.n WHEN 2 THEN 4 ELSE 2 END, 'APPROVED', s.b + 20 + p.n, p.uid

@@ -59,14 +59,15 @@ FROM demo_people p JOIN demo_years y USING (org) JOIN demo_sections c USING (org
 
 INSERT INTO academic_calendar_days(organization_id, academic_year_id, calendar_date, day_type, name, attendance_requirement,
                                    counts_toward_percentage, day_weight, created_by_user_id, updated_by_user_id)
-SELECT org, year_id, d::date, k.kind,
-       CASE k.kind WHEN 'HOLIDAY' THEN CASE WHEN d::date < current_date THEN 'Local holiday' ELSE 'School foundation day' END END,
-       CASE WHEN k.kind = 'WORKING_DAY' THEN 'REQUIRED' ELSE 'NOT_APPLICABLE' END, k.kind = 'WORKING_DAY',
-       CASE WHEN k.kind = 'WORKING_DAY' THEN 1 ELSE 0 END, u + 2, u + 2
-FROM demo_years, generate_series(starts, ends, interval '1 day') d,
-LATERAL (SELECT CASE WHEN extract(isodow FROM d) = 7 THEN 'WEEKLY_OFF'
-                     WHEN d::date IN (current_date - 17, current_date - 45, current_date + 23) THEN 'HOLIDAY'
-                     ELSE 'WORKING_DAY' END AS kind) k;
+SELECT org, year_id, d::date, k.kind, n.name,
+       CASE WHEN k.kind IN ('WORKING_DAY', 'SPECIAL_FUNCTION') THEN 'REQUIRED' ELSE 'NOT_APPLICABLE' END, k.kind IN ('WORKING_DAY', 'SPECIAL_FUNCTION'),
+       CASE WHEN k.kind IN ('WORKING_DAY', 'SPECIAL_FUNCTION') THEN 1 ELSE 0 END, u + 2, u + 2
+FROM demo_years CROSS JOIN generate_series(starts, ends, interval '1 day') d
+-- A named day that would fall on a Sunday moves to Monday.
+LEFT JOIN (SELECT day + CASE WHEN extract(isodow FROM day) = 7 THEN 1 ELSE 0 END AS day, kind, name FROM (VALUES
+    (current_date - 45, 'HOLIDAY', 'Harvest holiday'), (current_date - 17, 'HOLIDAY', 'Local holiday'), (current_date + 4, 'SPECIAL_FUNCTION', 'Parent and teacher meeting'),
+    (current_date + 15, 'SPECIAL_FUNCTION', 'Annual day'), (current_date + 23, 'HOLIDAY', 'School foundation day')) AS v(day, kind, name)) n ON n.day = d::date,
+LATERAL (SELECT CASE WHEN n.kind IS NOT NULL THEN n.kind WHEN extract(isodow FROM d) = 7 THEN 'WEEKLY_OFF' ELSE 'WORKING_DAY' END AS kind) k;
 
 -- Attendance: twelve weeks of finished registers. Today is taken for the first two classes and still open for the third.
 INSERT INTO student_attendance_policies(organization_id, attendance_mode, week_start_day, draft_warning_minutes,
