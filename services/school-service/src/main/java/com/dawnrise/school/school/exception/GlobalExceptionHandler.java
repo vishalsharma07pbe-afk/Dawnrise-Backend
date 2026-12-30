@@ -8,6 +8,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.client.RestClientException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,6 +42,15 @@ public class GlobalExceptionHandler {
         HttpStatus status=exception instanceof IllegalStateException?HttpStatus.CONFLICT:HttpStatus.BAD_REQUEST;
         return ResponseEntity.status(status).body(new ApiErrorResponse(OffsetDateTime.now(),status.value(),
                 status.getReasonPhrase(),exception.getMessage(),request.getRequestURI(),null));
+    }
+
+    @ExceptionHandler(RestClientException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnavailableService(RestClientException exception,HttpServletRequest request) {
+        LOGGER.warn("Dependent service call failed for {} {}: {}",request.getMethod(),request.getRequestURI(),
+                exception.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ApiErrorResponse(OffsetDateTime.now(),503,
+                HttpStatus.SERVICE_UNAVAILABLE.getReasonPhrase(),"A required school service is unavailable. Please try again shortly.",
+                request.getRequestURI(),null));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

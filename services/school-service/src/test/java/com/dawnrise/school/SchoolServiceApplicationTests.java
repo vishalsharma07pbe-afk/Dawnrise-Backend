@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 @SpringBootTest(properties = {
 		"spring.autoconfigure.exclude="
@@ -33,6 +34,9 @@ class SchoolServiceApplicationTests {
 
 	@MockitoBean
 	private NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+
+	@MockitoBean
+	private JdbcClient jdbcClient;
 
 	@Test
 	void contextLoads() {
