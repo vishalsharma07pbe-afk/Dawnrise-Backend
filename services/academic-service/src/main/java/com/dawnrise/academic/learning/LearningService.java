@@ -390,6 +390,7 @@ public class LearningService {
     }
 
     public RewardSettings settings(long organizationId,long academicYearId) {
+        requireYear(organizationId,academicYearId);
         return db.sql("SELECT academic_year_id,verified_homework_points,version,updated_by_user_id,updated_at FROM learning_reward_settings WHERE organization_id=:org AND academic_year_id=:year")
                 .param("org",organizationId).param("year",academicYearId)
                 .query((rs,n)->new RewardSettings(rs.getLong(1),rs.getInt(2),rs.getLong(3),rs.getLong(4),rs.getObject(5,OffsetDateTime.class)))
@@ -398,6 +399,7 @@ public class LearningService {
 
     @Transactional
     public RewardSettings saveSettings(long organizationId,long actorId,SaveRewardSettings input) {
+        requireYear(organizationId,input.academicYearId());
         int changed=db.sql("""
                 INSERT INTO learning_reward_settings(organization_id,academic_year_id,verified_homework_points,updated_by_user_id)
                 VALUES(:org,:year,:points,:actor)
@@ -491,6 +493,11 @@ public class LearningService {
         db.sql("INSERT INTO student_points_ledger(organization_id,academic_year_id,recipient_user_id,source_type,source_id,amount,issuer_user_id,reason) VALUES(:org,:year,:student,'HOMEWORK',:source,:amount,:teacher,'Homework verified') ON CONFLICT DO NOTHING")
                 .param("org",organizationId).param("year",post.academicYearId()).param("student",studentId)
                 .param("source",String.valueOf(postId)).param("amount",post.points()).param("teacher",teacherId).update();
+    }
+
+    private void requireYear(long organizationId,long academicYearId) {
+        if(db.sql("SELECT COUNT(*) FROM academic_years WHERE organization_id=:org AND id=:year")
+                .param("org",organizationId).param("year",academicYearId).query(Long.class).single()==0) throw missing();
     }
 
     private int rewardPoints(long organizationId,long academicYearId){return settings(organizationId,academicYearId).verifiedHomeworkPoints();}
