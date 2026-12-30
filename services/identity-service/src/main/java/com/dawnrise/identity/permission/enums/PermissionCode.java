@@ -258,4 +258,10 @@ public enum PermissionCode {
     VISITOR_MANAGE,
     PEOPLE_DIRECTORY_VIEW,
     CLASS_DIRECTORY_VIEW,
+
+    /* Removed records and permanent deletion */
+    DELETED_RECORD_VIEW,
+    DELETED_RECORD_RESTORE,
+    PERMANENT_DELETION_REQUEST,
+    PERMANENT_DELETION_APPROVE,
 }

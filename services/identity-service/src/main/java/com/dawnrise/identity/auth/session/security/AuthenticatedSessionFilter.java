@@ -100,7 +100,9 @@ public class AuthenticatedSessionFilter extends OncePerRequestFilter {
                 || (request.getMethod().equals("PUT")
                     && path.matches("/api/v1/organizations/[^/]+/users/[^/]+/profile"))
                 || (request.getMethod().equals("POST")
-                    && path.matches("/api/v1/organizations/[^/]+/profile-change-requests/users/[^/]+"));
+                    && path.matches("/api/v1/organizations/[^/]+/profile-change-requests/users/[^/]+"))
+                || (request.getMethod().equals("POST")
+                    && path.matches("/api/v1/organizations/[^/]+/account-closures/[^/]+/decisions"));
     }
 
     private void reject(HttpServletResponse response, int status, String code, String message)

@@ -27,6 +27,7 @@ import com.dawnrise.identity.common.exception.DuplicateResourceException;
 import com.dawnrise.identity.common.exception.ResourceNotFoundException;
 import com.dawnrise.identity.user.exception.InvalidUserStatusTransitionException;
 import com.dawnrise.identity.user.mapper.UserMapper;
+import com.dawnrise.identity.user.policy.UserManagementScope;
 import com.dawnrise.identity.user.policy.UserStatusAuthorizationPolicy;
 import com.dawnrise.identity.user.policy.UserStatusTransitionPolicy;
 import com.dawnrise.identity.user.repository.UserRepository;
@@ -45,6 +46,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -92,7 +94,8 @@ public class UserServiceImplTest {
                 statusTransitionPolicy,
                 new UserStatusAuthorizationPolicy(statusTransitionPolicy),
                 refreshTokenService,
-                auditService
+                auditService,
+                new UserManagementScope()
         );
 
         lenient()
@@ -516,7 +519,7 @@ public class UserServiceImplTest {
                 .thenReturn(Optional.of(user));
         when(userMapper.toResponse(user)).thenReturn(expectedResponse);
 
-        UserResponse actualResponse = userService.getUserById(1L, 10L);
+        UserResponse actualResponse = userService.getUserById(1L, 10L, 10L);
 
         assertSame(expectedResponse, actualResponse);
         verify(userRepository).findByOrganizationIdAndId(1L, 10L);
@@ -530,7 +533,7 @@ public class UserServiceImplTest {
 
         ResourceNotFoundException exception = assertThrows(
                 ResourceNotFoundException.class,
-                () -> userService.getUserById(1L, 10L)
+                () -> userService.getUserById(1L, 10L, 10L)
         );
 
         assertEquals(
@@ -548,6 +551,10 @@ public class UserServiceImplTest {
         UserResponse firstResponse = response(10L, 1L, "teacher01");
         UserResponse secondResponse = response(11L, 1L, "student01");
 
+        User viewer = user(99L, 1L, "admin01", "admin@dawnrise.com");
+        viewer.setRoles(Set.of(UserRole.ADMIN));
+        when(userRepository.findByOrganizationIdAndId(1L, 99L))
+                .thenReturn(Optional.of(viewer));
         when(userRepository.findAllByOrganizationId(1L, pageable))
                 .thenReturn(new PageImpl<>(
                         List.of(firstUser, secondUser),
@@ -558,7 +565,7 @@ public class UserServiceImplTest {
         when(userMapper.toResponse(secondUser)).thenReturn(secondResponse);
 
         PageResponse<UserResponse> actualResponse =
-                userService.getAllUsersByOrganization(1L, pageable);
+                userService.getAllUsersByOrganization(1L, 99L, pageable);
 
         assertEquals(List.of(firstResponse, secondResponse),
                 actualResponse.content());
@@ -843,7 +850,8 @@ public class UserServiceImplTest {
     @Test
     void updateUserRoles_whenSensitiveRoleNotAllowed_throwsInvalidRoleRequestException() {
         UpdateUserRolesRequest request =
-                new UpdateUserRolesRequest(Set.of(UserRole.ADMIN));
+                new UpdateUserRolesRequest(
+                        Set.of(UserRole.TEACHER, UserRole.ADMIN));
         User updater = user(99L, 1L, "teacher02", "teacher2@dawnrise.com");
         updater.setRoles(Set.of(UserRole.TEACHER));
         updater.setStatus(UserStatus.ACTIVE);
@@ -1114,6 +1122,88 @@ public class UserServiceImplTest {
         verify(userRepository).save(target);
         verify(refreshTokenService).revokeAllForUser(10L);
         verify(userMapper).toResponse(target);
+    }
+
+    @Test
+    void getUserById_whenStudentOutsideHrOffice_isNotFound() {
+        User viewer = user(99L, 1L, "hr01", "hr@dawnrise.com");
+        viewer.setRoles(Set.of(UserRole.HR));
+        User student = user(1L, "student01", "student@dawnrise.com");
+        student.setRoles(Set.of(UserRole.STUDENT));
+        when(userRepository.findByOrganizationIdAndId(1L, 99L)).thenReturn(Optional.of(viewer));
+        when(userRepository.findByOrganizationIdAndId(1L, 10L)).thenReturn(Optional.of(student));
+
+        assertThrows(ResourceNotFoundException.class, () -> userService.getUserById(1L, 99L, 10L));
+        verify(userMapper, never()).toResponse(any(User.class));
+    }
+
+    @Test
+    void getAllUsersByOrganization_listsOnlyTheOfficesOwnPeople() {
+        Pageable pageable = PageRequest.of(0, 20);
+        User hr = user(99L, 1L, "hr01", "hr@dawnrise.com");
+        hr.setRoles(Set.of(UserRole.HR));
+        User admissions = user(98L, 1L, "adm01", "adm@dawnrise.com");
+        admissions.setRoles(Set.of(UserRole.ADMISSIONS_OFFICER));
+        when(userRepository.findByOrganizationIdAndId(1L, 99L)).thenReturn(Optional.of(hr));
+        when(userRepository.findByOrganizationIdAndId(1L, 98L)).thenReturn(Optional.of(admissions));
+        when(userRepository.findStaffByOrganizationId(1L, pageable)).thenReturn(new PageImpl<>(List.of(), pageable, 0));
+        when(userRepository.findFamiliesByOrganizationId(1L, pageable)).thenReturn(new PageImpl<>(List.of(), pageable, 0));
+
+        userService.getAllUsersByOrganization(1L, 99L, pageable);
+        userService.getAllUsersByOrganization(1L, 98L, pageable);
+
+        verify(userRepository).findStaffByOrganizationId(1L, pageable);
+        verify(userRepository).findFamiliesByOrganizationId(1L, pageable);
+        verify(userRepository, never()).findAllByOrganizationId(anyLong(), any(Pageable.class));
+    }
+
+    @Test
+    void searchUsersByOrganization_searchesOnlyTheOfficesOwnPeople() {
+        Pageable pageable = PageRequest.of(0, 20);
+        User hr = user(99L, 1L, "hr01", "hr@dawnrise.com");
+        hr.setRoles(Set.of(UserRole.HR));
+        when(userRepository.findByOrganizationIdAndId(1L, 99L)).thenReturn(Optional.of(hr));
+        when(userRepository.searchByOrganizationId(eq(1L), eq("%50!%%"), eq(true), eq(false), eq(false),
+                eq(Set.of(UserRole.STUDENT)), eq(pageable))).thenReturn(new PageImpl<>(List.of(), pageable, 0));
+
+        userService.searchUsersByOrganization(1L, 99L, " 50% ", Set.of(UserRole.STUDENT), pageable);
+
+        verify(userRepository).searchByOrganizationId(1L, "%50!%%", true, false, false,
+                Set.of(UserRole.STUDENT), pageable);
+    }
+
+    @Test
+    void updateUserStatus_whenClosingAccountAlone_isRefused() {
+        User updater = user(99L, 1L, "admin01", "admin@dawnrise.com");
+        updater.setRoles(Set.of(UserRole.ADMIN));
+        updater.setStatus(UserStatus.ACTIVE);
+        User target = user(10L, 1L, "teacher01", "teacher@dawnrise.com");
+        target.setStatus(UserStatus.ACTIVE);
+        when(userRepository.findByOrganizationIdAndId(1L, 99L)).thenReturn(Optional.of(updater));
+        when(userRepository.findByOrganizationIdAndId(1L, 10L)).thenReturn(Optional.of(target));
+
+        assertThrows(InvalidUserStatusTransitionException.class, () -> userService.updateUserStatus(
+                1L, auth(99L), 10L, new UpdateUserStatusRequest(UserStatus.INACTIVE)));
+
+        assertEquals(UserStatus.ACTIVE, target.getStatus());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void updateUserStatus_whenAdministratorSuspendsPrincipal_isRefused() {
+        User updater = user(99L, 1L, "admin01", "admin@dawnrise.com");
+        updater.setRoles(Set.of(UserRole.ADMIN));
+        updater.setStatus(UserStatus.ACTIVE);
+        User target = user(10L, 1L, "principal", "principal@dawnrise.com");
+        target.setRoles(Set.of(UserRole.PRINCIPAL));
+        target.setStatus(UserStatus.ACTIVE);
+        when(userRepository.findByOrganizationIdAndId(1L, 99L)).thenReturn(Optional.of(updater));
+        when(userRepository.findByOrganizationIdAndId(1L, 10L)).thenReturn(Optional.of(target));
+
+        assertThrows(ApprovalNotAllowedException.class, () -> userService.updateUserStatus(
+                1L, auth(99L), 10L, new UpdateUserStatusRequest(UserStatus.SUSPENDED)));
+
+        verify(userRepository, never()).save(any(User.class));
     }
 
     private static User user(

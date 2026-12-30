@@ -22,11 +22,13 @@ public interface UserService {
 
     UserResponse getUserById(
             Long organizationId,
+            Long viewerUserId,
             Long userId
     );
 
     PageResponse<UserResponse> searchUsersByOrganization(
             Long organizationId,
+            Long viewerUserId,
             String query,
             Set<UserRole> roles,
             Pageable pageable
@@ -34,6 +36,7 @@ public interface UserService {
 
     PageResponse<UserResponse> getAllUsersByOrganization(
             Long organizationId,
+            Long viewerUserId,
             Pageable pageable
     );
 

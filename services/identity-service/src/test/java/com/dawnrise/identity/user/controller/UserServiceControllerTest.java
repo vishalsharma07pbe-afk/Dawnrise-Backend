@@ -184,7 +184,7 @@ public class UserServiceControllerTest {
     void getUserById_whenFound_returnsUser() throws Exception {
         UserResponse response = response(10L, 1L, "teacher01");
 
-        when(userService.getUserById(1L, 10L))
+        when(userService.getUserById(eq(1L), any(), eq(10L)))
                 .thenReturn(response);
 
         mockMvc.perform(get(BASE_URL + "/{userId}", 1L, 10L))
@@ -193,12 +193,12 @@ public class UserServiceControllerTest {
                 .andExpect(jsonPath("$.organizationId").value(1))
                 .andExpect(jsonPath("$.username").value("teacher01"));
 
-        verify(userService).getUserById(1L, 10L);
+        verify(userService).getUserById(eq(1L), any(), eq(10L));
     }
 
     @Test
     void getUserById_whenMissing_returnsNotFound() throws Exception {
-        when(userService.getUserById(1L, 10L))
+        when(userService.getUserById(eq(1L), any(), eq(10L)))
                 .thenThrow(new ResourceNotFoundException(
                         "User not found with ID: 10 in organization: 1"));
 
@@ -215,7 +215,7 @@ public class UserServiceControllerTest {
         PageResponse<UserResponse> found = new PageResponse<>(
                 List.of(response(11L, 1L, "student01")), 0, 20, 1, 1, true, true, false);
         when(userService.searchUsersByOrganization(
-                eq(1L), eq("asha"), eq(java.util.Set.of(com.dawnrise.identity.user.enums.UserRole.STUDENT)),
+                eq(1L), any(), eq("asha"), eq(java.util.Set.of(com.dawnrise.identity.user.enums.UserRole.STUDENT)),
                 any(Pageable.class))).thenReturn(found);
 
         mockMvc.perform(get(BASE_URL, 1L).param("query", "asha").param("role", "STUDENT"))
@@ -238,7 +238,7 @@ public class UserServiceControllerTest {
                 false
         );
 
-        when(userService.getAllUsersByOrganization(eq(1L), any(Pageable.class)))
+        when(userService.getAllUsersByOrganization(eq(1L), any(), any(Pageable.class)))
                 .thenReturn(pageResponse);
 
         mockMvc.perform(get(BASE_URL, 1L)
@@ -257,7 +257,7 @@ public class UserServiceControllerTest {
                 .andExpect(jsonPath("$.empty").value(false));
 
         verify(userService)
-                .getAllUsersByOrganization(eq(1L), any(Pageable.class));
+                .getAllUsersByOrganization(eq(1L), any(), any(Pageable.class));
     }
 
     @Test
