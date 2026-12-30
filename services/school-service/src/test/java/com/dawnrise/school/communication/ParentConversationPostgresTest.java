@@ -77,5 +77,20 @@ class ParentConversationPostgresTest {
         assertEquals(2,jdbc.getJdbcTemplate().queryForObject("SELECT COUNT(*) FROM school_notification_outbox WHERE source_type='CONVERSATION'",Integer.class));
     }
 
+    @Test void listsConversationsOverOneConnectionAndLooksUpNamesOnce(){
+        var direct=service.createDirect(1,301,true,"direct-thread-002",new ParentConversationDtos.CreateDirect(302,"Private question","Can you review this?"));
+        var parent=service.create(1,201,"create-thread-004",new ParentConversationDtos.Create(101,301,"GENERAL","Homework","Please clarify."));
+        org.mockito.Mockito.clearInvocations(directory);
+        try(var pool=new com.zaxxer.hikari.HikariDataSource()){
+            pool.setDataSource(jdbc.getJdbcTemplate().getDataSource());pool.setMaximumPoolSize(1);pool.setConnectionTimeout(1000);
+            var single=new ParentConversationService(new NamedParameterJdbcTemplate(pool),directory,mock(ObjectMapper.class),mock(AcademicWorkingDayClient.class));
+            var threads=single.list(1,301);
+            assertEquals(List.of(parent.id(),direct.id()),threads.stream().map(ParentConversationDtos.Thread::id).toList());
+            assertEquals(List.of("Assigned Teacher","Wellbeing Officer"),threads.stream().map(ParentConversationDtos.Thread::contactName).toList());
+            assertEquals(List.of(1,1),List.of(threads.getFirst().unreadCount(),single.list(1,302).getFirst().unreadCount()));
+        }
+        org.mockito.Mockito.verify(directory,org.mockito.Mockito.times(2)).searchUsers(eq(1L),anyString(),anyInt(),anyInt(),anySet());
+    }
+
     private boolean explicit(String url){if(url==null||!url.startsWith("jdbc:postgresql://"))return false;try{URI value=URI.create(url.substring(5));return Set.of("127.0.0.1","localhost").contains(value.getHost())&&value.getPath().matches("/dawnrise_school_notification_test_[A-Za-z0-9_]+");}catch(Exception ignored){return false;}}
 }
