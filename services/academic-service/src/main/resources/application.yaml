@@ -26,8 +26,10 @@ security:
 spring:
   servlet:
     multipart:
-      max-file-size: ${STUDENT_ATTENDANCE_IMPORT_HTTP_MAX_FILE_SIZE:2MB}
-      max-request-size: ${STUDENT_ATTENDANCE_IMPORT_HTTP_MAX_REQUEST_SIZE:3MB}
+      # Highest limit of any upload; attendance imports, leave evidence and
+      # homework photos each enforce their own, lower or equal, limit.
+      max-file-size: ${ACADEMIC_HTTP_MAX_FILE_SIZE:10MB}
+      max-request-size: ${ACADEMIC_HTTP_MAX_REQUEST_SIZE:11MB}
   application:
     name: academic-service
 
@@ -38,8 +40,8 @@ spring:
           public-key-location: ${IDENTITY_JWT_PUBLIC_KEY_LOCATION:classpath:keys/public.pem}
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/academic_service_db
-    username: academic_service_user
+    url: ${ACADEMIC_SERVICE_DB_URL:jdbc:postgresql://localhost:5432/academic_service_db}
+    username: ${ACADEMIC_SERVICE_DB_USERNAME:academic_service_user}
     password: ${ACADEMIC_SERVICE_DB_PASSWORD}
 
   jpa:

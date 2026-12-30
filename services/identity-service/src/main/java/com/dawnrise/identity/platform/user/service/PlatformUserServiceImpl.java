@@ -7,14 +7,18 @@ import com.dawnrise.identity.platform.auth.security.PlatformAuthorizationContext
 import com.dawnrise.identity.platform.audit.service.PlatformSecurityAuditService;
 import com.dawnrise.identity.platform.permission.enums.PlatformPermissionCode;
 import com.dawnrise.identity.platform.user.dto.CreatePlatformUserRequest;
+import com.dawnrise.identity.platform.user.dto.PlatformEmploymentRequest;
 import com.dawnrise.identity.platform.user.dto.PlatformUserResponse;
+import com.dawnrise.identity.platform.user.entity.PlatformEmployeeProfile;
 import com.dawnrise.identity.platform.user.entity.PlatformUser;
 import com.dawnrise.identity.platform.user.enums.PlatformUserStatus;
 import com.dawnrise.identity.platform.user.mapper.PlatformUserMapper;
 import com.dawnrise.identity.platform.user.policy.PlatformRoleAssignmentPolicy;
+import com.dawnrise.identity.platform.user.repository.PlatformEmployeeProfileRepository;
 import com.dawnrise.identity.platform.user.repository.PlatformUserRepository;
 import com.dawnrise.identity.platform.auth.activation.event.PlatformUserActivationRequestedEvent;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -25,6 +29,8 @@ import com.dawnrise.identity.securityaudit.enums.SecurityAuditOutcome;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -32,6 +38,7 @@ public class PlatformUserServiceImpl
         implements PlatformUserService {
 
     private final PlatformUserRepository platformUserRepository;
+    private final PlatformEmployeeProfileRepository employeeProfileRepository;
     private final PlatformUserMapper platformUserMapper;
     private final PlatformRoleAssignmentPolicy roleAssignmentPolicy;
     private final ApplicationEventPublisher eventPublisher;
@@ -39,12 +46,14 @@ public class PlatformUserServiceImpl
 
     public PlatformUserServiceImpl(
             PlatformUserRepository platformUserRepository,
+            PlatformEmployeeProfileRepository employeeProfileRepository,
             PlatformUserMapper platformUserMapper,
             PlatformRoleAssignmentPolicy roleAssignmentPolicy,
             ApplicationEventPublisher eventPublisher,
             PlatformSecurityAuditService auditService
     ) {
         this.platformUserRepository = platformUserRepository;
+        this.employeeProfileRepository = employeeProfileRepository;
         this.platformUserMapper = platformUserMapper;
         this.roleAssignmentPolicy = roleAssignmentPolicy;
         this.eventPublisher = eventPublisher;
@@ -101,6 +110,18 @@ public class PlatformUserServiceImpl
             );
         }
 
+        PlatformEmploymentRequest employment = request.getEmployment();
+
+        if (employment != null
+                && employeeProfileRepository.existsByEmployeeCodeIgnoreCase(
+                normalizeEmployeeCode(employment)
+        )) {
+            throw new DuplicateResourceException(
+                    "Employee ID already exists: "
+                            + normalizeEmployeeCode(employment)
+            );
+        }
+
         PlatformUser platformUser = new PlatformUser(
                 normalizedUsername,
                 normalizeRequiredText(request.getFirstName()),
@@ -132,6 +153,12 @@ public class PlatformUserServiceImpl
         PlatformUser savedPlatformUser =
                 platformUserRepository.save(platformUser);
 
+        PlatformEmployeeProfile savedProfile = employment == null
+                ? null
+                : saveProfile(
+                        toProfile(savedPlatformUser.getId(), employment)
+                );
+
         eventPublisher.publishEvent(
                 new PlatformUserActivationRequestedEvent(
                         savedPlatformUser.getId()
@@ -147,7 +174,10 @@ public class PlatformUserServiceImpl
                 Map.of("roles", savedPlatformUser.getRoles())
         );
 
-        return platformUserMapper.toResponse(savedPlatformUser);
+        return platformUserMapper.toResponse(
+                savedPlatformUser,
+                savedProfile
+        );
     }
 
     @Override
@@ -170,7 +200,11 @@ public class PlatformUserServiceImpl
                                 + platformUserId
                 ));
 
-        return platformUserMapper.toResponse(platformUser);
+        return platformUserMapper.toResponse(
+                platformUser,
+                employeeProfileRepository.findById(platformUserId)
+                        .orElse(null)
+        );
     }
 
     @Override
@@ -191,14 +225,30 @@ public class PlatformUserServiceImpl
         String normalizedSearch =
                 normalizeOptionalText(search);
 
-        Page<PlatformUserResponse> responsePage =
-                platformUserRepository
-                        .searchPlatformUsers(
-                                status,
-                                normalizedSearch,
-                                pageable
+        Page<PlatformUser> userPage =
+                platformUserRepository.searchPlatformUsers(
+                        status,
+                        normalizedSearch,
+                        pageable
+                );
+
+        Map<Long, PlatformEmployeeProfile> profiles =
+                employeeProfileRepository
+                        .findAllById(
+                                userPage.map(PlatformUser::getId).getContent()
                         )
-                        .map(platformUserMapper::toResponse);
+                        .stream()
+                        .collect(Collectors.toMap(
+                                PlatformEmployeeProfile::getId,
+                                Function.identity()
+                        ));
+
+        Page<PlatformUserResponse> responsePage = userPage.map(user ->
+                platformUserMapper.toResponse(
+                        user,
+                        profiles.get(user.getId())
+                )
+        );
 
         return PageResponse.from(responsePage);
     }
@@ -283,6 +333,43 @@ public class PlatformUserServiceImpl
                             + requiredPermission
             );
         }
+    }
+
+    private PlatformEmployeeProfile saveProfile(
+            PlatformEmployeeProfile profile
+    ) {
+        try {
+            return employeeProfileRepository.saveAndFlush(profile);
+        } catch (DataIntegrityViolationException exception) {
+            // Another request can claim the code after the earlier check.
+            throw new DuplicateResourceException(
+                    "Employee ID already exists: "
+                            + profile.getEmployeeCode()
+            );
+        }
+    }
+
+    private PlatformEmployeeProfile toProfile(
+            Long platformUserId,
+            PlatformEmploymentRequest employment
+    ) {
+        return new PlatformEmployeeProfile(
+                platformUserId,
+                normalizeEmployeeCode(employment),
+                normalizeRequiredText(employment.department()),
+                normalizeRequiredText(employment.designation()),
+                normalizeOptionalText(employment.managerName()),
+                employment.joiningDate(),
+                employment.employmentType(),
+                normalizeRequiredText(employment.workLocation())
+        );
+    }
+
+    private String normalizeEmployeeCode(
+            PlatformEmploymentRequest employment
+    ) {
+        return normalizeRequiredText(employment.employeeCode())
+                .toUpperCase(Locale.ROOT);
     }
 
     private String normalizeRequiredIdentityValue(
